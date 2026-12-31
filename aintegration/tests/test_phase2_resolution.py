@@ -1,4 +1,5 @@
 import io
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -13,6 +14,7 @@ import routes.reports as reports_routes
 from database import Base, get_db
 from models import Cluster, Confirmation, Repair, Report
 from services.escalation_service import mark_no_response_escalations
+from services.priority_service import calculate_cluster_priority
 
 
 @pytest.fixture
@@ -51,6 +53,15 @@ def image_bytes():
 
 
 def stub_report_ai(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        reports_routes,
+        "classify_report",
+        lambda client, text: {
+            "category": "pothole",
+            "severity": "high",
+            "confidence": 1.0,
+        },
+    )
     monkeypatch.setattr(
         reports_routes,
         "translate_report",
@@ -185,3 +196,82 @@ def test_not_fixed_vote_reopens_and_escalates(client, db_session):
     assert cluster.status == "open"
     assert cluster.escalated is True
     assert cluster.escalation_reason == "Citizen rejected the reported repair"
+
+
+def test_citizen_category_is_preserved_separately_from_ai_suggestion(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "There is a fallen tree blocking traffic",
+            "latitude": "28.6",
+            "longitude": "77.2",
+            "category": "traffic",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    report = db_session.query(Report).filter(
+        Report.tracking_token == result["tracking_token"]
+    ).one()
+    assert report.category == "traffic"
+    assert report.ai_suggested_category == "pothole"
+    assert report.severity == "high"
+    assert result["needs_review"] is True
+
+
+def test_priority_explains_report_count_severity_and_repeat():
+    ordinary_priority, ordinary_reason = calculate_cluster_priority(1, "low", False)
+    repeat_priority, repeat_reason = calculate_cluster_priority(1, "high", True)
+
+    assert ordinary_priority == "Low"
+    assert "low severity" in ordinary_reason
+    assert repeat_priority == "High"
+    assert "high severity" in repeat_reason
+    assert "repeat issue" in repeat_reason
+
+
+def test_only_government_can_change_ticket_severity(client, db_session, monkeypatch):
+    monkeypatch.setenv("GOVERNMENT_USERNAME", "government")
+    monkeypatch.setenv("GOVERNMENT_PASSWORD_HASH", "invalid")
+    monkeypatch.delenv("SESSION_SECRET", raising=False)
+    cluster = Cluster(
+        category="pothole",
+        latitude=28.6,
+        longitude=77.2,
+        status="open",
+        report_count=1,
+        severity="low",
+    )
+    db_session.add(cluster)
+    db_session.commit()
+
+    denied = client.patch(
+        f"/clusters/{cluster.id}/severity",
+        json={"severity": "high"},
+    )
+    assert denied.status_code == 401
+
+    salt = "test-salt"
+    password = "test-password"
+    iterations = 600000
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode(), salt.encode(), iterations
+    ).hex()
+    monkeypatch.setenv("GOVERNMENT_PASSWORD_HASH", f"pbkdf2_sha256${iterations}${salt}${digest}")
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret")
+    login = client.post(
+        "/auth/login",
+        json={"username": "government", "password": password},
+    )
+    assert login.status_code == 200, login.text
+    accepted = client.patch(
+        f"/clusters/{cluster.id}/severity",
+        json={"severity": "high"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert cluster.severity == "high"
+    assert cluster.severity_overridden is True

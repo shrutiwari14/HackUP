@@ -150,6 +150,7 @@ a { color: inherit; }
 .status-repeat { background: #fff0cf; color: #875000; }
 .status-escalated { background: #fde7e4; color: #a5372d; }
 .escalated-queue { margin: 0 0 22px; padding: 18px; border: 1px solid #edc3bc; border-radius: 12px; background: #fff9f8; }
+.review-queue { margin: 0 0 22px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: #f8fbfd; }
 .escalated-queue .section-title { margin-bottom: 14px; }
 .escalated-queue h2 { font-size: 1.45rem; }
 .empty-state { padding: 24px; text-align: center; color: var(--muted); border: 1px dashed #bdcbd4; border-radius: 10px; grid-column: 1/-1; }

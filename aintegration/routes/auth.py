@@ -1,9 +1,8 @@
 import os
-import secrets
 import hashlib
 import hmac
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from itsdangerous import BadSignature, TimestampSigner
 from pydantic import BaseModel
 
@@ -32,13 +31,13 @@ def password_matches(password: str, stored_hash: str) -> bool:
         return False
 
 
-def get_admin_key(request: Request) -> str | None:
+def get_session_cookie(request: Request) -> str | None:
     return request.cookies.get(SESSION_COOKIE)
 
 
 def verify_session(request: Request) -> bool:
     secret = os.getenv("SESSION_SECRET")
-    cookie = get_admin_key(request)
+    cookie = get_session_cookie(request)
     if not secret or not cookie:
         raise HTTPException(status_code=401, detail="Government login required")
     try:
@@ -50,23 +49,8 @@ def verify_session(request: Request) -> bool:
     return True
 
 
-def verify_admin(
-    request: Request,
-    x_admin_key: str | None = Header(default=None),
-) -> bool:
-    configured_key = os.getenv("ADMIN_SECRET_KEY")
-    if configured_key and x_admin_key and secrets.compare_digest(x_admin_key, configured_key):
-        return True
-    secret = os.getenv("SESSION_SECRET")
-    cookie = get_admin_key(request)
-    if secret and cookie:
-        try:
-            value = TimestampSigner(secret).unsign(cookie, max_age=8 * 60 * 60).decode()
-            if value == "government":
-                return True
-        except BadSignature:
-            pass
-    raise HTTPException(status_code=403, detail="Unauthorized: admin access required")
+def verify_admin(request: Request) -> bool:
+    return verify_session(request)
 
 
 @router.post("/auth/login")

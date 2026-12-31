@@ -10,6 +10,7 @@ from PIL import Image
 
 from ai import client
 from config import (
+    CATEGORIES,
     CLUSTER_DISTANCE_METERS,
     CLUSTER_SIMILARITY_THRESHOLD,
     MAX_UPLOAD_BYTES,
@@ -19,7 +20,8 @@ from models import Cluster, Confirmation, Report
 from config import CONFIRMATIONS_REQUIRED
 from routes.auth import verify_admin
 from services.embedding_service import get_embedding
-from services.priority_service import score_priority
+from services.intake_service import classify_report
+from services.priority_service import calculate_cluster_priority, highest_severity
 from services.repair_verification_service import verify_repair
 from services.summary_service import generate_cluster_summary
 from services.translation_service import translate_report
@@ -35,6 +37,10 @@ class ReportSubmission(BaseModel):
 
 class TranslateRequest(BaseModel):
     text: str
+
+
+class DescriptionRequest(BaseModel):
+    description: str
 
 
 def cosine_similarity(v1, v2) -> float:
@@ -59,14 +65,6 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
         + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lon / 2) ** 2
     )
     return 2 * radius * math.asin(min(1.0, math.sqrt(value)))
-
-
-def priority_for_count(count: int) -> str:
-    if count >= 3:
-        return "High"
-    if count == 2:
-        return "Medium"
-    return "Low"
 
 
 async def save_photo(photo: UploadFile) -> tuple[str, bytes]:
@@ -114,11 +112,13 @@ async def submit_report(
         raise HTTPException(status_code=400, detail="Description is required")
     if not category.strip():
         raise HTTPException(status_code=400, detail="Category is required")
+    category = category.strip().lower()
+    if category not in CATEGORIES:
+        raise HTTPException(status_code=400, detail="Unsupported civic category")
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
         raise HTTPException(status_code=400, detail="Invalid coordinates")
 
     photo_path, photo_bytes = await save_photo(photo)
-    category = category.strip()
     tracking_token = secrets.token_urlsafe(32)
 
     report = Report(
@@ -138,6 +138,21 @@ async def submit_report(
 
     ai_result: dict = {}
     english_text = description.strip()
+
+    try:
+        intake_result = classify_report(client, description.strip())
+        report.ai_suggested_category = intake_result["category"]
+        report.severity = intake_result["severity"]
+        ai_result["intake"] = intake_result
+        if intake_result["confidence"] < 0.5:
+            report.needs_review = True
+    except Exception as exc:
+        ai_result["intake"] = {
+            "status": "failure",
+            "reason": "Category and severity suggestion failed",
+            "error": str(exc),
+        }
+        report.needs_review = True
 
     try:
         translation = translate_report(client, description.strip())
@@ -262,10 +277,10 @@ async def submit_report(
                     longitude=longitude,
                     status="open",
                     report_count=1,
-                    priority="High" if previous_cluster else "Low",
                     center_embedding=embedding,
                     is_repeat=previous_cluster is not None,
                     previous_cluster_id=previous_cluster.id if previous_cluster else None,
+                    severity=report.severity,
                 )
                 db.add(matching_cluster)
                 db.commit()
@@ -281,10 +296,16 @@ async def submit_report(
                 }
             else:
                 matching_cluster.report_count += 1
+                if not matching_cluster.severity_overridden:
+                    matching_cluster.severity = highest_severity(
+                        matching_cluster.severity,
+                        report.severity,
+                    )
 
-            matching_cluster.priority = (
-                "High" if matching_cluster.is_repeat
-                else priority_for_count(matching_cluster.report_count)
+            matching_cluster.priority, matching_cluster.priority_reason = calculate_cluster_priority(
+                matching_cluster.report_count,
+                matching_cluster.severity,
+                matching_cluster.is_repeat,
             )
             report.cluster_id = matching_cluster.id
             cluster_id = matching_cluster.id
@@ -315,7 +336,19 @@ async def submit_report(
         "cluster_size": cluster_size,
         "needs_review": report.needs_review,
         "is_repeat": is_repeat,
+        "suggested_category": report.ai_suggested_category,
+        "severity": report.severity,
     }
+
+
+@router.post("/suggest")
+async def suggest_intake(payload: DescriptionRequest):
+    if not payload.description.strip():
+        raise HTTPException(status_code=400, detail="Description is required")
+    try:
+        return classify_report(client, payload.description.strip())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="AI suggestion is unavailable") from exc
 
 
 @router.post("/verify-image")
@@ -356,6 +389,28 @@ async def translate_endpoint(payload: TranslateRequest):
         raise HTTPException(status_code=400, detail="Text field cannot be empty")
 
     return translate_report(client, payload.text)
+
+
+@router.get("/review-queue")
+async def review_queue(
+    _: bool = Depends(verify_admin),
+    db=Depends(get_db),
+):
+    reports = db.query(Report).filter(Report.needs_review.is_(True)).order_by(
+        Report.created_at.asc()
+    ).all()
+    return [
+        {
+            "id": report.id,
+            "original_text": report.original_text,
+            "category": report.category,
+            "suggested_category": report.ai_suggested_category,
+            "severity": report.severity,
+            "photo_path": report.photo_path,
+            "ai_result": report.ai_result,
+        }
+        for report in reports
+    ]
 
 
 @router.post("/{report_id}/review")
@@ -419,7 +474,13 @@ async def review_report(
         Report.cluster_id == cluster.id,
         Report.needs_review.is_(False),
     ).count()
-    cluster.priority = priority_for_count(cluster.report_count)
+    if not cluster.severity_overridden:
+        cluster.severity = highest_severity(cluster.severity, report.severity)
+    cluster.priority, cluster.priority_reason = calculate_cluster_priority(
+        cluster.report_count,
+        cluster.severity,
+        cluster.is_repeat,
+    )
     db.commit()
     return {"id": report.id, "status": "approved", "cluster_id": cluster.id}
 

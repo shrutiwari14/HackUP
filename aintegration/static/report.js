@@ -8,6 +8,47 @@ let reportMarker;
 const latitudeInput = document.querySelector("#latitude");
 const longitudeInput = document.querySelector("#longitude");
 const message = document.querySelector("#message");
+const suggestionMessage = document.querySelector("#suggestion-message");
+const suggestionButton = document.querySelector("#suggest-button");
+const applySuggestionButton = document.querySelector("#apply-suggestion");
+const categoryInput = document.querySelector('[name="category"]');
+let intakeSuggestion;
+
+suggestionButton.addEventListener("click", async () => {
+  const description = document.querySelector('[name="description"]').value.trim();
+  if (!description) {
+    suggestionMessage.textContent = "Add a description first. / पहले समस्या का विवरण लिखें।";
+    return;
+  }
+  suggestionButton.disabled = true;
+  suggestionMessage.textContent = "Getting AI suggestion… / AI सुझाव लिया जा रहा है…";
+  try {
+    const response = await fetch("/reports/suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ description })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      suggestionMessage.textContent = result.detail || "Suggestion unavailable. / सुझाव उपलब्ध नहीं है।";
+      return;
+    }
+    intakeSuggestion = result;
+    const categoryLabel = result.category.replaceAll("_", " ");
+    suggestionMessage.textContent =
+      "AI suggests " + categoryLabel + " / " + result.severity +
+      " severity. You can change the category. / श्रेणी बदल सकते हैं।";
+    applySuggestionButton.hidden = false;
+  } catch {
+    suggestionMessage.textContent = "Suggestion unavailable. / सुझाव उपलब्ध नहीं है।";
+  } finally {
+    suggestionButton.disabled = false;
+  }
+});
+
+applySuggestionButton.addEventListener("click", () => {
+  if (intakeSuggestion) categoryInput.value = intakeSuggestion.category;
+});
 
 function setPosition(lat, lng) {
   latitudeInput.value = lat;
@@ -61,9 +102,13 @@ document.querySelector("#report-form").addEventListener("submit", async event =>
       message.textContent = data.detail || "Submission failed. Please try again.";
       return;
     }
-    message.textContent = data.needs_review
-      ? "Report received and queued for review. Keep this tracking token: " + data.tracking_token
-      : "Report received. Keep this tracking token: " + data.tracking_token;
+    const suggestion = data.suggested_category
+      ? " AI category: " + data.suggested_category + " / severity: " + data.severity + "."
+      : "";
+    message.textContent = (data.needs_review
+      ? "Report received and queued for review. / शिकायत समीक्षा के लिए भेजी गई। "
+      : "Report received. / शिकायत प्राप्त हुई। ") +
+      "Tracking token / ट्रैकिंग टोकन: " + data.tracking_token + "." + suggestion;
     event.currentTarget.reset();
     latitudeInput.value = "";
     longitudeInput.value = "";

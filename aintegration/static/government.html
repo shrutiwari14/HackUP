@@ -10,26 +10,27 @@
 <body>
 <header class="site-header">
   <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
-  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav>
 </header>
 <main class="page-shell">
   <div class="page-heading"><p class="eyebrow">Municipal operations</p><h1>Government dashboard</h1><p>Review reports, assign teams and verify repair work.</p></div>
   <form id="login-form" class="form-card compact-card login-card">
     <h2>Official sign in</h2><p>Sign in with your government portal credentials.</p>
-    <label class="field full">Username<input id="username" autocomplete="username" required></label>
-    <label class="field full">Password<input id="password" type="password" autocomplete="current-password" required></label>
-    <button class="button button-primary" type="submit">Sign in</button>
+    <label class="field full">Username / उपयोगकर्ता नाम<input id="username" autocomplete="username" required></label>
+    <label class="field full">Password / पासवर्ड<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="button button-primary" type="submit">Sign in / लॉगिन करें</button>
   </form>
   <p id="message" class="notice" role="status"></p>
   <section id="dashboard" class="dashboard-panel" hidden>
-    <div class="section-title"><div><p class="eyebrow">Operations overview</p><h2>Active clusters</h2></div><button id="logout" class="button button-outline">Sign out</button></div>
+    <div class="section-title"><div><p class="eyebrow">Operations overview</p><h2>Active clusters</h2></div><button id="logout" class="button button-outline">Sign out / लॉगआउट</button></div>
+    <section class="review-queue"><div class="section-title"><div><p class="eyebrow">Human review</p><h2>Reports needing review</h2></div></div><div id="review-reports" class="cluster-grid"></div></section>
     <section class="escalated-queue"><div class="section-title"><div><p class="eyebrow">Needs senior attention</p><h2>Escalated: senior officer</h2></div></div><div id="escalated-clusters" class="cluster-grid"></div></section>
     <div id="map" class="map-frame dashboard-map"></div>
     <div id="clusters" class="cluster-grid"></div>
   </section>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav></footer>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/shared.js"></script><script src="/static/government.js"></script>

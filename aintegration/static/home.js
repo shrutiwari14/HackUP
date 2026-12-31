@@ -62,7 +62,9 @@ async function loadPublicSummary() {
       status.textContent = cluster.status.replaceAll("_", " ");
       const count = document.createElement("p");
       count.textContent = numberFormat.format(cluster.report_count) + " reports";
-      card.append(category, status, count);
+      const priority = document.createElement("p");
+      priority.textContent = "Priority: " + cluster.priority + ". " + (cluster.priority_reason || "");
+      card.append(category, status, count, priority);
       openProblemList.append(card);
     }
     mapMessage.textContent = data.map_clusters.length

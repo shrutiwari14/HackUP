@@ -25,24 +25,34 @@ def create_database() -> None:
 
     Base.metadata.create_all(bind=engine)
     if engine.dialect.name == "sqlite":
-        columns = {
-            column["name"]
-            for column in inspect(engine).get_columns("clusters")
-        }
         additions = {
-            "is_repeat": "BOOLEAN NOT NULL DEFAULT 0",
-            "previous_cluster_id": "INTEGER NULL REFERENCES clusters(id)",
-            "closed_at": "DATETIME NULL",
-            "confirm_deadline": "DATETIME NULL",
-            "escalated": "BOOLEAN NOT NULL DEFAULT 0",
-            "escalation_reason": "VARCHAR(255) NULL",
+            "clusters": {
+                "is_repeat": "BOOLEAN NOT NULL DEFAULT 0",
+                "previous_cluster_id": "INTEGER NULL REFERENCES clusters(id)",
+                "closed_at": "DATETIME NULL",
+                "confirm_deadline": "DATETIME NULL",
+                "escalated": "BOOLEAN NOT NULL DEFAULT 0",
+                "escalation_reason": "VARCHAR(255) NULL",
+                "severity": "VARCHAR(20) NULL",
+                "severity_overridden": "BOOLEAN NOT NULL DEFAULT 0",
+                "priority_reason": "TEXT NULL",
+            },
+            "reports": {
+                "ai_suggested_category": "VARCHAR(100) NULL",
+                "severity": "VARCHAR(20) NULL",
+            },
         }
         with engine.begin() as connection:
-            for name, definition in additions.items():
-                if name not in columns:
-                    connection.execute(
-                        text(f"ALTER TABLE clusters ADD COLUMN {name} {definition}")
-                    )
+            for table, table_additions in additions.items():
+                columns = {
+                    column["name"]
+                    for column in inspect(engine).get_columns(table)
+                }
+                for name, definition in table_additions.items():
+                    if name not in columns:
+                        connection.execute(
+                            text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+                        )
 
 
 def get_db():

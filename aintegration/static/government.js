@@ -25,12 +25,14 @@ async function openCluster(clusterId) {
   article.className = "cluster-card";
   const back = document.createElement("button");
   back.className = "button button-outline";
-  back.textContent = "← All clusters";
+  back.textContent = "← All clusters / सभी टिकट";
   back.addEventListener("click", loadClusters);
   const title = document.createElement("h2");
   title.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
   const metadata = document.createElement("p");
-  metadata.textContent = cluster.category + " · " + cluster.report_count + " reports · " + cluster.priority + " priority";
+  metadata.textContent = cluster.category + " · " + cluster.report_count + " reports · " +
+    (cluster.severity || "severity pending review") + " severity · " + cluster.priority +
+    " priority: " + (cluster.priority_reason || "No priority explanation");
   article.append(back, title);
   if (cluster.is_repeat) {
     const repeatBadge = badge("repeat");
@@ -86,12 +88,16 @@ async function openCluster(clusterId) {
 
   const assignHeading = document.createElement("h3");
   assignHeading.textContent = "Assign response team";
+  const assignLabel = document.createElement("label");
+  assignLabel.className = "field";
+  assignLabel.textContent = "Team or assignee / टीम या अधिकारी";
   const assign = document.createElement("input");
-  assign.placeholder = "Team or assignee";
+  assign.placeholder = "Team or assignee / टीम या अधिकारी";
   assign.value = cluster.assignee || "";
+  assignLabel.append(assign);
   const assignButton = document.createElement("button");
   assignButton.className = "button button-primary";
-  assignButton.textContent = "Save assignment";
+  assignButton.textContent = "Save assignment / असाइनमेंट सहेजें";
   assignButton.addEventListener("click", async () => {
     const result = await fetch("/clusters/" + cluster.id + "/assign", {
       method: "POST",
@@ -102,32 +108,69 @@ async function openCluster(clusterId) {
     message.textContent = result.ok ? "Assignment saved." : (data.detail || "Assignment failed");
     if (result.ok) openCluster(cluster.id);
   });
-  article.append(assignHeading, assign, assignButton);
+  article.append(assignHeading, assignLabel, assignButton);
+
+  const severityHeading = document.createElement("h3");
+  severityHeading.textContent = "Government severity review / सरकारी गंभीरता समीक्षा";
+  const severityLabel = document.createElement("label");
+  severityLabel.className = "field";
+  severityLabel.textContent = "Severity / गंभीरता";
+  const severitySelect = document.createElement("select");
+  for (const severity of ["low", "medium", "high"]) {
+    const option = document.createElement("option");
+    option.value = severity;
+    option.textContent = severity + " / " + ({ low: "कम", medium: "मध्यम", high: "उच्च" }[severity]);
+    option.selected = cluster.severity === severity;
+    severitySelect.append(option);
+  }
+  severityLabel.append(severitySelect);
+  const severityButton = document.createElement("button");
+  severityButton.className = "button button-outline";
+  severityButton.textContent = "Update severity / गंभीरता बदलें";
+  severityButton.addEventListener("click", async () => {
+    const result = await fetch("/clusters/" + cluster.id + "/severity", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ severity: severitySelect.value })
+    });
+    const data = await result.json();
+    message.textContent = result.ok ? "Severity updated. / गंभीरता बदली गई।" : (data.detail || "Update failed");
+    if (result.ok) openCluster(cluster.id);
+  });
+  article.append(severityHeading, severityLabel, severityButton);
 
   const repairHeading = document.createElement("h3");
-  repairHeading.textContent = "Submit repair evidence";
+  repairHeading.textContent = "Submit repair evidence / मरम्मत का प्रमाण भेजें";
   const repairForm = document.createElement("form");
   repairForm.className = "repair-form";
   const photoLabel = document.createElement("label");
   photoLabel.className = "field";
-  photoLabel.textContent = "After photo";
+  photoLabel.textContent = "After photo / मरम्मत के बाद की तस्वीर";
   const photo = document.createElement("input");
   photo.type = "file";
   photo.accept = "image/jpeg,image/png,image/webp";
   photo.required = true;
   photoLabel.append(photo);
+  const latitudeLabel = document.createElement("label");
+  latitudeLabel.className = "field";
+  latitudeLabel.textContent = "Latitude / अक्षांश";
   const latitude = document.createElement("input");
-  latitude.placeholder = "Latitude";
+  latitude.placeholder = "Latitude / अक्षांश";
   latitude.value = cluster.latitude ?? "";
   latitude.required = true;
+  latitudeLabel.append(latitude);
+  const longitudeLabel = document.createElement("label");
+  longitudeLabel.className = "field";
+  longitudeLabel.textContent = "Longitude / देशांतर";
   const longitude = document.createElement("input");
-  longitude.placeholder = "Longitude";
+  longitude.placeholder = "Longitude / देशांतर";
   longitude.value = cluster.longitude ?? "";
   longitude.required = true;
+  longitudeLabel.append(longitude);
   const submit = document.createElement("button");
   submit.className = "button button-primary";
-  submit.textContent = "Check repair";
-  repairForm.append(photoLabel, latitude, longitude, submit);
+  submit.textContent = "Check repair / मरम्मत जाँचें";
+  repairForm.append(photoLabel, latitudeLabel, longitudeLabel, submit);
   repairForm.addEventListener("submit", async event => {
     event.preventDefault();
     const body = new FormData();
@@ -177,6 +220,7 @@ async function loadClusters() {
     return;
   }
   const clusters = await response.json();
+  await loadReviewQueue();
   const container = document.querySelector("#clusters");
   const escalationContainer = document.querySelector("#escalated-clusters");
   container.textContent = "";
@@ -233,10 +277,12 @@ async function loadClusters() {
     title.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
     const detail = document.createElement("p");
     detail.textContent = cluster.category + " · " + cluster.report_count + " reports · " +
-      cluster.priority + " priority" + (cluster.assignee ? " · Assigned: " + cluster.assignee : "");
+      (cluster.severity || "severity pending review") + " severity · " + cluster.priority +
+      " priority: " + (cluster.priority_reason || "No priority explanation") +
+      (cluster.assignee ? " · Assigned: " + cluster.assignee : "");
     const detailButton = document.createElement("button");
     detailButton.className = "button button-outline";
-    detailButton.textContent = "View details";
+    detailButton.textContent = "View details / विवरण देखें";
     detailButton.addEventListener("click", () => openCluster(cluster.id));
     article.append(title, detail, detailButton);
     container.append(article);
@@ -247,6 +293,61 @@ async function loadClusters() {
   }
   dashboard.hidden = false;
   loginForm.hidden = true;
+}
+
+async function loadReviewQueue() {
+  const container = document.querySelector("#review-reports");
+  container.textContent = "";
+  const response = await fetch("/reports/review-queue");
+  if (!response.ok) return;
+  const reports = await response.json();
+  if (!reports.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No reports need review.";
+    container.append(empty);
+    return;
+  }
+  for (const report of reports) {
+    const card = document.createElement("article");
+    card.className = "cluster-card";
+    const title = document.createElement("h3");
+    title.textContent = "Report #" + report.id + " · " + report.category;
+    const text = document.createElement("p");
+    text.textContent = report.original_text;
+    const suggestion = document.createElement("p");
+    suggestion.textContent = "AI category: " + (report.suggested_category || "unavailable") +
+      " · severity: " + (report.severity || "unavailable");
+    const image = document.createElement("img");
+    if (report.photo_path) {
+      image.src = "/uploads/" + report.photo_path.split(/[\\/]/).pop();
+      image.alt = "Photo attached to report";
+    } else {
+      image.hidden = true;
+    }
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    for (const decision of ["approve", "reject"]) {
+      const button = document.createElement("button");
+      button.className = decision === "approve" ? "button button-primary" : "button button-outline";
+      button.textContent = decision === "approve"
+        ? "Approve / मंज़ूर करें"
+        : "Reject / अस्वीकार करें";
+      button.addEventListener("click", async () => {
+        const result = await fetch("/reports/" + report.id + "/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ decision })
+        });
+        const data = await result.json();
+        message.textContent = result.ok ? "Review saved." : (data.detail || "Review failed");
+        if (result.ok) loadClusters();
+      });
+      actions.append(button);
+    }
+    card.append(title, text, suggestion, image, actions);
+    container.append(card);
+  }
 }
 
 loginForm.addEventListener("submit", async event => {

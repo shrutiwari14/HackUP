@@ -14,6 +14,7 @@ from routes.auth import verify_admin
 from routes.reports import haversine_meters, save_photo
 from services.repair_verification_service import verify_repair
 from services.escalation_service import mark_no_response_escalations
+from services.priority_service import calculate_cluster_priority
 
 
 router = APIRouter(prefix="/clusters", tags=["clusters"])
@@ -46,6 +47,9 @@ async def public_summary(db: Session = Depends(get_db)):
                 "category": cluster.category,
                 "report_count": cluster.report_count,
                 "status": cluster.status,
+                "severity": cluster.severity,
+                "priority": cluster.priority,
+                "priority_reason": cluster.priority_reason,
             }
             for cluster in open_clusters
         ],
@@ -85,6 +89,8 @@ async def list_clusters(
             "status": item.status,
             "report_count": item.report_count,
             "priority": item.priority,
+            "priority_reason": item.priority_reason,
+            "severity": item.severity,
             "assignee": item.assignee,
             "headline": item.headline,
             "summary": item.summary,
@@ -144,6 +150,9 @@ async def cluster_detail(
         "status": cluster.status,
         "report_count": cluster.report_count,
         "priority": cluster.priority,
+        "priority_reason": cluster.priority_reason,
+        "severity": cluster.severity,
+        "severity_overridden": cluster.severity_overridden,
         "assignee": cluster.assignee,
         "headline": cluster.headline,
         "summary": cluster.summary,
@@ -192,6 +201,39 @@ async def assign_cluster(
     cluster.status = "assigned"
     db.commit()
     return {"id": cluster.id, "status": cluster.status, "assignee": cluster.assignee}
+
+
+class SeverityRequest(BaseModel):
+    severity: str
+
+
+@router.patch("/{cluster_id}/severity")
+async def change_cluster_severity(
+    cluster_id: int,
+    payload: SeverityRequest,
+    _: bool = Depends(verify_admin),
+    db: Session = Depends(get_db),
+):
+    severity = payload.severity.strip().lower()
+    if severity not in {"low", "medium", "high"}:
+        raise HTTPException(status_code=400, detail="Severity must be low, medium, or high")
+    cluster = db.query(Cluster).filter(Cluster.id == cluster_id).first()
+    if not cluster:
+        raise HTTPException(status_code=404, detail="Cluster not found")
+    cluster.severity = severity
+    cluster.severity_overridden = True
+    cluster.priority, cluster.priority_reason = calculate_cluster_priority(
+        cluster.report_count,
+        cluster.severity,
+        cluster.is_repeat,
+    )
+    db.commit()
+    return {
+        "id": cluster.id,
+        "severity": cluster.severity,
+        "priority": cluster.priority,
+        "priority_reason": cluster.priority_reason,
+    }
 
 
 @router.post("/{cluster_id}/repair")

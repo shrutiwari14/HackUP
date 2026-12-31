@@ -4,11 +4,11 @@ const message = document.querySelector("#message");
 
 async function loadStatus() {
   const token = document.querySelector("#token").value.trim();
-  message.textContent = "Loading...";
+  message.textContent = "Loading… / लोड हो रहा है…";
   const response = await fetch("/reports/track/" + encodeURIComponent(token));
   const data = await response.json();
   if (!response.ok) {
-    message.textContent = data.detail || "Unable to track";
+    message.textContent = (data.detail || "Unable to track") + " / ट्रैक नहीं कर सके।";
     return;
   }
   document.querySelector("#tracking-result").hidden = false;
@@ -16,9 +16,9 @@ async function loadStatus() {
   document.querySelector("#cluster-badge").textContent = data.cluster_status.replaceAll("_", " ");
   document.querySelector("#cluster-badge").className = "status-badge status-" + data.cluster_status;
   const fields = [
-    ["Report status", data.report_status],
-    ["Cluster status", data.cluster_status],
-    ["Cluster size", data.cluster_size]
+    ["Report status / शिकायत की स्थिति", data.report_status],
+    ["Cluster status / समूह की स्थिति", data.cluster_status],
+    ["Cluster size / शिकायतों की संख्या", data.cluster_size]
   ];
   for (const [label, value] of fields) {
     const line = document.createElement("p");
@@ -53,7 +53,9 @@ async function vote(value) {
     body
   });
   const data = await response.json();
-  message.textContent = response.ok ? ("Cluster status: " + data.cluster_status) : (data.detail || "Vote failed");
+  message.textContent = response.ok
+    ? ("Cluster status / समूह की स्थिति: " + data.cluster_status)
+    : ((data.detail || "Vote failed") + " / वोट दर्ज नहीं हुआ।");
   if (response.ok) loadStatus();
 }
 

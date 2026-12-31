@@ -10,9 +10,9 @@
 <body>
 <header class="site-header">
   <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
   <nav id="site-nav" class="site-nav" aria-label="Main navigation">
-    <a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a>
+    <a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a>
   </nav>
 </header>
 <main class="page-shell">
@@ -20,29 +20,34 @@
   <form id="report-form" class="form-card">
     <section class="form-section">
       <span class="step-number">01</span><div><h2>Tell us about it</h2><p>Describe the issue and choose the closest category.</p></div>
-      <label class="field full">Problem description<textarea name="description" rows="4" placeholder="What happened, and where?" required></textarea></label>
-      <label class="field full">Category
+      <label class="field full">Problem description / समस्या का विवरण<textarea name="description" rows="4" placeholder="What happened, and where?" required></textarea></label>
+      <button id="suggest-button" class="button button-outline" type="button">Suggest category and severity / श्रेणी और गंभीरता सुझाएँ</button>
+      <p id="suggestion-message" class="muted" role="status"></p>
+      <button id="apply-suggestion" class="button button-outline" type="button" hidden>Use suggested category / सुझाई गई श्रेणी चुनें</button>
+      <label class="field full">Category / श्रेणी
         <select name="category" required>
-          <option value="pothole">Road or pothole</option><option value="garbage">Garbage</option>
-          <option value="drainage">Drainage</option><option value="streetlight">Street light</option><option value="other">Other</option>
+          <option value="pothole">Pothole / सड़क का गड्ढा</option><option value="streetlight">Streetlight / स्ट्रीट लाइट</option>
+          <option value="garbage">Garbage / कचरा</option><option value="water">Water / पानी</option>
+          <option value="fallen_tree">Fallen tree / गिरा हुआ पेड़</option><option value="traffic">Traffic / यातायात</option>
+          <option value="other">Other / अन्य</option>
         </select>
       </label>
     </section>
     <section class="form-section">
       <span class="step-number">02</span><div><h2>Add a photo</h2><p>A clear image helps the team understand the problem.</p></div>
-      <label class="field full">Photo evidence<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+      <label class="field full">Photo evidence / समस्या की तस्वीर<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
     </section>
     <section class="form-section">
       <span class="step-number">03</span><div><h2>Pin the location</h2><p>Use your current location or move the pin to the right spot.</p></div>
-      <button id="location-button" class="button button-outline" type="button">Use my location</button>
+      <button id="location-button" class="button button-outline" type="button">Use my location / मेरी लोकेशन चुनें</button>
       <div id="map" class="map-frame"></div>
       <input id="latitude" name="latitude" type="hidden"><input id="longitude" name="longitude" type="hidden">
     </section>
-    <div class="form-submit"><p>Your tracking token will appear after submission. Keep it safe to check progress.</p><button id="submit-button" class="button button-primary" type="submit">Submit report</button></div>
+    <div class="form-submit"><p>Your tracking token will appear after submission. Keep it safe to check progress.</p><button id="submit-button" class="button button-primary" type="submit">Submit report / शिकायत भेजें</button></div>
   </form>
   <p id="message" class="notice" role="status"></p>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav></footer>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/shared.js"></script><script src="/static/report.js"></script>
