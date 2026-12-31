@@ -31,7 +31,13 @@ async function openCluster(clusterId) {
   title.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
   const metadata = document.createElement("p");
   metadata.textContent = cluster.category + " · " + cluster.report_count + " reports · " + cluster.priority + " priority";
-  article.append(back, title, badge(cluster.status), metadata);
+  article.append(back, title);
+  if (cluster.is_repeat) {
+    const repeatBadge = badge("repeat");
+    repeatBadge.classList.add("status-repeat");
+    article.append(repeatBadge);
+  }
+  article.append(badge(cluster.status), metadata);
   if (cluster.summary) {
     const summary = document.createElement("p");
     summary.textContent = cluster.summary;
@@ -53,6 +59,29 @@ async function openCluster(clusterId) {
       block.append(image);
     }
     article.append(block);
+  }
+  if (cluster.previous_ticket) {
+    const earlierHeading = document.createElement("h3");
+    earlierHeading.textContent = "Earlier closed ticket #" + cluster.previous_ticket.id;
+    article.append(earlierHeading);
+    const closedDate = document.createElement("p");
+    closedDate.textContent = cluster.previous_ticket.closed_at
+      ? "Closed " + new Date(cluster.previous_ticket.closed_at).toLocaleString()
+      : "Closure date unavailable";
+    article.append(closedDate);
+    for (const previousReport of cluster.previous_ticket.reports) {
+      const previousBlock = document.createElement("section");
+      const previousText = document.createElement("p");
+      previousText.textContent = previousReport.original_text;
+      previousBlock.append(previousText);
+      if (previousReport.photo_path) {
+        const image = document.createElement("img");
+        image.src = "/uploads/" + previousReport.photo_path.split(/[\\/]/).pop();
+        image.alt = "Earlier report photo";
+        previousBlock.append(image);
+      }
+      article.append(previousBlock);
+    }
   }
 
   const assignHeading = document.createElement("h3");
@@ -149,7 +178,9 @@ async function loadClusters() {
   }
   const clusters = await response.json();
   const container = document.querySelector("#clusters");
+  const escalationContainer = document.querySelector("#escalated-clusters");
   container.textContent = "";
+  escalationContainer.textContent = "";
   if (!map) {
     map = L.map("map").setView([28.6139, 77.2090], 12);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -165,10 +196,39 @@ async function loadClusters() {
     empty.textContent = "No clusters are available yet.";
     container.append(empty);
   }
+  const escalatedClusters = clusters.filter(cluster => cluster.escalated);
+  if (!escalatedClusters.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No escalated tickets.";
+    escalationContainer.append(empty);
+  }
+  for (const cluster of escalatedClusters) {
+    const card = document.createElement("article");
+    card.className = "cluster-card";
+    const label = document.createElement("span");
+    label.className = "status-badge status-escalated";
+    label.textContent = "Escalated: senior officer";
+    const heading = document.createElement("h3");
+    heading.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
+    const reason = document.createElement("p");
+    reason.textContent = cluster.escalation_reason || "Requires senior review";
+    const button = document.createElement("button");
+    button.className = "button button-outline";
+    button.textContent = "View ticket";
+    button.addEventListener("click", () => openCluster(cluster.id));
+    card.append(label, heading, reason, button);
+    escalationContainer.append(card);
+  }
   for (const cluster of clusters) {
     const article = document.createElement("article");
     article.className = "cluster-card";
     article.append(badge(cluster.status));
+    if (cluster.is_repeat) {
+      const repeat = badge("repeat");
+      repeat.classList.add("status-repeat");
+      article.append(repeat);
+    }
     const title = document.createElement("h3");
     title.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
     const detail = document.createElement("p");

@@ -9,7 +9,11 @@ from pydantic import BaseModel
 from PIL import Image
 
 from ai import client
-from config import CLUSTER_DISTANCE_METERS, CLUSTER_SIMILARITY_THRESHOLD, MAX_UPLOAD_BYTES
+from config import (
+    CLUSTER_DISTANCE_METERS,
+    CLUSTER_SIMILARITY_THRESHOLD,
+    MAX_UPLOAD_BYTES,
+)
 from database import get_db
 from models import Cluster, Confirmation, Report
 from config import CONFIRMATIONS_REQUIRED
@@ -185,6 +189,7 @@ async def submit_report(
 
     cluster_size = 0
     cluster_id = None
+    is_repeat = False
 
     if not report.needs_review:
         embedding = None
@@ -200,33 +205,56 @@ async def submit_report(
 
         if embedding is not None:
             matching_cluster = None
-            for candidate in db.query(Cluster).filter(
+            previous_cluster = None
+            nearest_distance = None
+            closed_clusters = db.query(Cluster).filter(
                 Cluster.category.ilike(category),
-                Cluster.status != "closed",
+                Cluster.status == "closed",
                 Cluster.latitude.isnot(None),
                 Cluster.longitude.isnot(None),
-                Cluster.center_embedding.isnot(None),
-            ).all():
+            ).all()
+            for candidate in closed_clusters:
                 distance = haversine_meters(
                     latitude,
                     longitude,
                     candidate.latitude,
                     candidate.longitude,
                 )
-                similarity = cosine_similarity(embedding, candidate.center_embedding)
-                if (
-                    distance <= CLUSTER_DISTANCE_METERS
-                    and similarity >= CLUSTER_SIMILARITY_THRESHOLD
+                if distance <= CLUSTER_DISTANCE_METERS and (
+                    nearest_distance is None or distance < nearest_distance
                 ):
-                    matching_cluster = candidate
-                    ai_result["clustering"] = {
-                        "status": "grouped",
-                        "distance_meters": round(distance, 2),
-                        "similarity": round(similarity, 4),
-                    }
-                    break
+                    previous_cluster = candidate
+                    nearest_distance = distance
+
+            if previous_cluster is None:
+                for candidate in db.query(Cluster).filter(
+                    Cluster.category.ilike(category),
+                    Cluster.status != "closed",
+                    Cluster.latitude.isnot(None),
+                    Cluster.longitude.isnot(None),
+                    Cluster.center_embedding.isnot(None),
+                ).all():
+                    distance = haversine_meters(
+                        latitude,
+                        longitude,
+                        candidate.latitude,
+                        candidate.longitude,
+                    )
+                    similarity = cosine_similarity(embedding, candidate.center_embedding)
+                    if (
+                        distance <= CLUSTER_DISTANCE_METERS
+                        and similarity >= CLUSTER_SIMILARITY_THRESHOLD
+                    ):
+                        matching_cluster = candidate
+                        ai_result["clustering"] = {
+                            "status": "grouped",
+                            "distance_meters": round(distance, 2),
+                            "similarity": round(similarity, 4),
+                        }
+                        break
 
             if matching_cluster is None:
+
                 matching_cluster = Cluster(
                     category=category,
                     location=f"{latitude:.6f},{longitude:.6f}",
@@ -234,20 +262,34 @@ async def submit_report(
                     longitude=longitude,
                     status="open",
                     report_count=1,
-                    priority="Low",
+                    priority="High" if previous_cluster else "Low",
                     center_embedding=embedding,
+                    is_repeat=previous_cluster is not None,
+                    previous_cluster_id=previous_cluster.id if previous_cluster else None,
                 )
                 db.add(matching_cluster)
                 db.commit()
                 db.refresh(matching_cluster)
-                ai_result["clustering"] = {"status": "new_cluster"}
+                ai_result["clustering"] = {
+                    "status": "repeat" if previous_cluster else "new_cluster",
+                    "previous_cluster_id": previous_cluster.id if previous_cluster else None,
+                    "previous_closed_at": (
+                        previous_cluster.closed_at.isoformat()
+                        if previous_cluster and previous_cluster.closed_at
+                        else None
+                    ),
+                }
             else:
                 matching_cluster.report_count += 1
 
-            matching_cluster.priority = priority_for_count(matching_cluster.report_count)
+            matching_cluster.priority = (
+                "High" if matching_cluster.is_repeat
+                else priority_for_count(matching_cluster.report_count)
+            )
             report.cluster_id = matching_cluster.id
             cluster_id = matching_cluster.id
             cluster_size = matching_cluster.report_count
+            is_repeat = matching_cluster.is_repeat
 
             try:
                 report_texts = [
@@ -272,6 +314,7 @@ async def submit_report(
         "cluster_id": cluster_id,
         "cluster_size": cluster_size,
         "needs_review": report.needs_review,
+        "is_repeat": is_repeat,
     }
 
 
@@ -383,6 +426,9 @@ async def review_report(
 
 @router.get("/track/{token}")
 async def track_report(token: str, db=Depends(get_db)):
+    from services.escalation_service import mark_no_response_escalations
+
+    mark_no_response_escalations(db)
     report = db.query(Report).filter(Report.tracking_token == token).first()
     if not report:
         raise HTTPException(status_code=404, detail="Tracking report not found")
@@ -417,6 +463,9 @@ async def confirm_report(
     vote: str = Form(...),
     db=Depends(get_db),
 ):
+    from services.escalation_service import mark_no_response_escalations
+
+    mark_no_response_escalations(db)
     report = db.query(Report).filter(Report.tracking_token == token).first()
     if not report:
         raise HTTPException(status_code=404, detail="Tracking report not found")
@@ -459,8 +508,16 @@ async def confirm_report(
 
     if fixed >= required and fixed > not_fixed:
         cluster.status = "closed"
+        from datetime import datetime, timezone
+
+        cluster.closed_at = datetime.now(timezone.utc)
     elif not_fixed >= required and not_fixed >= fixed:
         cluster.status = "open"
+
+    if vote == "not_fixed":
+        cluster.status = "open"
+        cluster.escalated = True
+        cluster.escalation_reason = "Citizen rejected the reported repair"
 
     db.commit()
     return {

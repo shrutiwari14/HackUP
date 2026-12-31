@@ -25,6 +25,12 @@ class Cluster(Base):
     headline: Mapped[str | None] = mapped_column(String(255), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     center_embedding: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    is_repeat: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    previous_cluster_id: Mapped[int | None] = mapped_column(ForeignKey("clusters.id"), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirm_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    escalation_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
@@ -32,6 +38,9 @@ class Cluster(Base):
 
     reports: Mapped[list["Report"]] = relationship(back_populates="cluster")
     repairs: Mapped[list["Repair"]] = relationship(back_populates="cluster")
+    previous_cluster: Mapped["Cluster | None"] = relationship(
+        remote_side=[id], foreign_keys=[previous_cluster_id]
+    )
 
 
 class Report(Base):

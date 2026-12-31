@@ -32,7 +32,7 @@ a { color: inherit; }
 .site-nav a:hover, .site-nav a.active { color: var(--navy); background: var(--blue-pale); }
 .site-nav a:last-child { color: var(--navy); font-size: .82rem; padding: 6px 9px; margin-left: 7px; }
 .menu-toggle { display: none; background: transparent; border: 1px solid var(--line); color: var(--navy); width: auto; margin: 0; }
-.site-footer { margin-top: 80px; padding: 34px max(24px, calc((100vw - 1180px)/2)); background: var(--navy); color: #d6e0e8; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px 32px; }
+.site-footer { margin-top: 80px; padding: 25px max(24px, calc((100vw - 1180px)/2)); background: var(--navy); color: #d6e0e8; display: flex; justify-content: space-between; align-items: center; gap: 14px 32px; }
 .site-footer strong { font: 800 1.05rem "Manrope", sans-serif; color: #fff; }
 .site-footer p { margin: 3px 0 0; color: #a9bdcb; font-size: .88rem; }
 .site-footer nav { display: flex; gap: 4px; }
@@ -147,6 +147,11 @@ a { color: inherit; }
 .status-assigned { background: #e6f0fb; color: #245c8d; }
 .status-awaiting_confirmation { background: #f2eafd; color: #654394; }
 .status-closed { background: #e4f4eb; color: #237a57; }
+.status-repeat { background: #fff0cf; color: #875000; }
+.status-escalated { background: #fde7e4; color: #a5372d; }
+.escalated-queue { margin: 0 0 22px; padding: 18px; border: 1px solid #edc3bc; border-radius: 12px; background: #fff9f8; }
+.escalated-queue .section-title { margin-bottom: 14px; }
+.escalated-queue h2 { font-size: 1.45rem; }
 .empty-state { padding: 24px; text-align: center; color: var(--muted); border: 1px dashed #bdcbd4; border-radius: 10px; grid-column: 1/-1; }
 .leaflet-popup-content-wrapper { border-radius: 9px; }
 @media (max-width: 760px) {
@@ -165,9 +170,8 @@ a { color: inherit; }
   .stats-grid { grid-template-columns: 1fr; }
   .steps-grid { grid-template-columns: repeat(2, 1fr); }
   .coming-section { grid-template-columns: 1fr; gap: 10px; }
-  .site-footer { grid-template-columns: 1fr; gap: 14px; }
+  .site-footer { align-items: flex-start; flex-direction: column; gap: 14px; }
   .site-footer nav { flex-wrap: wrap; margin-left: -10px; }
-  .site-footer small { grid-column: auto; }
   .page-shell { padding: 36px 16px 10px; }
   .form-section { padding: 23px 18px 23px 62px; }
   .form-section > .step-number { left: 17px; }

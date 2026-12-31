@@ -1,20 +1,19 @@
-import io
 from pathlib import Path
-import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
-from PIL import Image
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ai import client
-from config import CLUSTER_DISTANCE_METERS
+from config import CLUSTER_DISTANCE_METERS, CONFIRM_WINDOW_HOURS
 from database import get_db
-from models import Cluster, Confirmation, Repair, Report
+from models import Cluster, Repair, Report
 from routes.auth import verify_admin
 from routes.reports import haversine_meters, save_photo
 from services.repair_verification_service import verify_repair
+from services.escalation_service import mark_no_response_escalations
 
 
 router = APIRouter(prefix="/clusters", tags=["clusters"])
@@ -60,6 +59,7 @@ async def list_clusters(
     _: bool = Depends(verify_admin),
     db: Session = Depends(get_db),
 ):
+    mark_no_response_escalations(db)
     query = db.query(Cluster)
     if status:
         query = query.filter(Cluster.status == status)
@@ -88,6 +88,11 @@ async def list_clusters(
             "assignee": item.assignee,
             "headline": item.headline,
             "summary": item.summary,
+            "is_repeat": item.is_repeat,
+            "previous_cluster_id": item.previous_cluster_id,
+            "closed_at": item.closed_at.isoformat() if item.closed_at else None,
+            "escalated": item.escalated,
+            "escalation_reason": item.escalation_reason,
         }
         for item in clusters
     ]
@@ -102,6 +107,8 @@ async def cluster_detail(
     cluster = db.query(Cluster).filter(Cluster.id == cluster_id).first()
     if not cluster:
         raise HTTPException(status_code=404, detail="Cluster not found")
+    mark_no_response_escalations(db)
+    previous_cluster = cluster.previous_cluster
 
     reports = [
         {
@@ -140,6 +147,30 @@ async def cluster_detail(
         "assignee": cluster.assignee,
         "headline": cluster.headline,
         "summary": cluster.summary,
+        "is_repeat": cluster.is_repeat,
+        "previous_cluster_id": cluster.previous_cluster_id,
+        "escalated": cluster.escalated,
+        "escalation_reason": cluster.escalation_reason,
+        "closed_at": cluster.closed_at.isoformat() if cluster.closed_at else None,
+        "previous_ticket": (
+            {
+                "id": previous_cluster.id,
+                "closed_at": (
+                    previous_cluster.closed_at.isoformat()
+                    if previous_cluster.closed_at
+                    else None
+                ),
+                "reports": [
+                    {
+                        "original_text": report.original_text,
+                        "photo_path": report.photo_path,
+                    }
+                    for report in previous_cluster.reports
+                ],
+            }
+            if previous_cluster
+            else None
+        ),
         "reports": reports,
         "repairs": repairs,
     }
@@ -211,6 +242,9 @@ async def submit_repair(
         passes = is_fixed and confidence >= 0.6
         if passes:
             cluster.status = "awaiting_confirmation"
+            cluster.confirm_deadline = datetime.now(timezone.utc) + timedelta(
+                hours=CONFIRM_WINDOW_HOURS
+            )
             reason = "AI repair check passed"
         else:
             cluster.status = "assigned"
