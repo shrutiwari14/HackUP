@@ -1,4 +1,246 @@
-from fastapi import APIRouter
+import io
+from pathlib import Path
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+from PIL import Image
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ai import client
+from config import CLUSTER_DISTANCE_METERS
+from database import get_db
+from models import Cluster, Confirmation, Repair, Report
+from routes.auth import verify_admin
+from routes.reports import haversine_meters, save_photo
+from services.repair_verification_service import verify_repair
 
 
 router = APIRouter(prefix="/clusters", tags=["clusters"])
+
+
+class AssignRequest(BaseModel):
+    assignee: str
+
+
+@router.get("/public/summary")
+async def public_summary(db: Session = Depends(get_db)):
+    report_count = db.query(func.count(Report.id)).scalar() or 0
+    open_count = db.query(func.count(Cluster.id)).filter(Cluster.status != "closed").scalar() or 0
+    resolved_count = db.query(func.count(Cluster.id)).filter(Cluster.status == "closed").scalar() or 0
+    open_clusters = db.query(Cluster).filter(
+        Cluster.status != "closed",
+        Cluster.latitude.isnot(None),
+        Cluster.longitude.isnot(None),
+    ).all()
+    return {
+        "counts": {
+            "reports": report_count,
+            "open_clusters": open_count,
+            "resolved_clusters": resolved_count,
+        },
+        "map_clusters": [
+            {
+                "latitude": cluster.latitude,
+                "longitude": cluster.longitude,
+                "category": cluster.category,
+                "report_count": cluster.report_count,
+                "status": cluster.status,
+            }
+            for cluster in open_clusters
+        ],
+    }
+
+
+@router.get("")
+async def list_clusters(
+    status: str | None = None,
+    category: str | None = None,
+    _: bool = Depends(verify_admin),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Cluster)
+    if status:
+        query = query.filter(Cluster.status == status)
+    if category:
+        query = query.filter(Cluster.category.ilike(category))
+
+    priority_rank = {"High": 0, "Medium": 1, "Low": 2}
+    clusters = query.all()
+    clusters.sort(
+        key=lambda item: (
+            priority_rank.get(item.priority, 3),
+            -(item.report_count or 0),
+            item.id,
+        )
+    )
+    return [
+        {
+            "id": item.id,
+            "category": item.category,
+            "location": item.location,
+            "latitude": item.latitude,
+            "longitude": item.longitude,
+            "status": item.status,
+            "report_count": item.report_count,
+            "priority": item.priority,
+            "assignee": item.assignee,
+            "headline": item.headline,
+            "summary": item.summary,
+        }
+        for item in clusters
+    ]
+
+
+@router.get("/{cluster_id}")
+async def cluster_detail(
+    cluster_id: int,
+    _: bool = Depends(verify_admin),
+    db: Session = Depends(get_db),
+):
+    cluster = db.query(Cluster).filter(Cluster.id == cluster_id).first()
+    if not cluster:
+        raise HTTPException(status_code=404, detail="Cluster not found")
+
+    reports = [
+        {
+            "id": report.id,
+            "original_text": report.original_text,
+            "english_text": report.english_text,
+            "photo_path": report.photo_path,
+            "latitude": report.latitude,
+            "longitude": report.longitude,
+            "needs_review": report.needs_review,
+            "ai_result": report.ai_result,
+        }
+        for report in cluster.reports
+    ]
+    repairs = [
+        {
+            "id": repair.id,
+            "after_photo_path": repair.after_photo_path,
+            "latitude": repair.latitude,
+            "longitude": repair.longitude,
+            "ai_result": repair.ai_result,
+            "status": repair.status,
+            "reason": repair.reason,
+        }
+        for repair in cluster.repairs
+    ]
+    return {
+        "id": cluster.id,
+        "category": cluster.category,
+        "location": cluster.location,
+        "latitude": cluster.latitude,
+        "longitude": cluster.longitude,
+        "status": cluster.status,
+        "report_count": cluster.report_count,
+        "priority": cluster.priority,
+        "assignee": cluster.assignee,
+        "headline": cluster.headline,
+        "summary": cluster.summary,
+        "reports": reports,
+        "repairs": repairs,
+    }
+
+
+@router.post("/{cluster_id}/assign")
+async def assign_cluster(
+    cluster_id: int,
+    payload: AssignRequest,
+    _: bool = Depends(verify_admin),
+    db: Session = Depends(get_db),
+):
+    cluster = db.query(Cluster).filter(Cluster.id == cluster_id).first()
+    if not cluster:
+        raise HTTPException(status_code=404, detail="Cluster not found")
+    if not payload.assignee.strip():
+        raise HTTPException(status_code=400, detail="Assignee is required")
+    cluster.assignee = payload.assignee.strip()
+    cluster.status = "assigned"
+    db.commit()
+    return {"id": cluster.id, "status": cluster.status, "assignee": cluster.assignee}
+
+
+@router.post("/{cluster_id}/repair")
+async def submit_repair(
+    cluster_id: int,
+    after_photo: UploadFile = File(...),
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+    _: bool = Depends(verify_admin),
+    db: Session = Depends(get_db),
+):
+    cluster = db.query(Cluster).filter(Cluster.id == cluster_id).first()
+    if not cluster:
+        raise HTTPException(status_code=404, detail="Cluster not found")
+    if cluster.status not in {"assigned", "awaiting_confirmation"}:
+        raise HTTPException(status_code=409, detail="Cluster is not in a repair stage")
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        raise HTTPException(status_code=400, detail="Invalid coordinates")
+    if cluster.latitude is None or cluster.longitude is None:
+        raise HTTPException(status_code=400, detail="Cluster location is unavailable")
+
+    distance = haversine_meters(latitude, longitude, cluster.latitude, cluster.longitude)
+    if distance > CLUSTER_DISTANCE_METERS:
+        raise HTTPException(status_code=400, detail="After-photo location is outside the cluster")
+
+    after_path, after_bytes = await save_photo(after_photo)
+    before_report = next(
+        (report for report in cluster.reports if report.photo_path),
+        None,
+    )
+    if not before_report:
+        raise HTTPException(status_code=400, detail="Cluster has no before photo")
+
+    before_path = Path(before_report.photo_path)
+    if not before_path.is_file():
+        raise HTTPException(status_code=400, detail="Before photo is unavailable")
+    before_bytes = before_path.read_bytes()
+
+    try:
+        result = verify_repair(
+            client,
+            before_bytes,
+            after_bytes,
+            before_report.english_text or before_report.original_text,
+        )
+        is_fixed = result.get("is_fixed") is True
+        confidence = float(result.get("confidence", 0) or 0)
+        passes = is_fixed and confidence >= 0.6
+        if passes:
+            cluster.status = "awaiting_confirmation"
+            reason = "AI repair check passed"
+        else:
+            cluster.status = "assigned"
+            reason = result.get("reasoning") or "AI repair check did not pass"
+    except Exception as exc:
+        result = {
+            "is_fixed": False,
+            "confidence": 0,
+            "reasoning": "Repair verification failed",
+            "flags": ["service_error"],
+            "error": str(exc),
+        }
+        passes = False
+        cluster.status = "assigned"
+        reason = "Repair verification failed"
+
+    repair = Repair(
+        cluster_id=cluster.id,
+        before_photo_path=before_report.photo_path,
+        after_photo_path=after_path,
+        latitude=latitude,
+        longitude=longitude,
+        ai_result=result,
+        status="confirmed" if passes else "rejected",
+        reason=reason,
+    )
+    db.add(repair)
+    db.commit()
+    return {
+        "cluster_status": cluster.status,
+        "ai_result": result,
+        "reason": reason,
+    }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>Report a problem | NagarSetu</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation">
+    <a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a>
+  </nav>
+</header>
+<main class="page-shell">
+  <div class="page-heading"><p class="eyebrow">Help improve your neighbourhood</p><h1>Report a civic problem</h1><p>Share what needs attention. Add a photo and location so the right team can act.</p></div>
+  <form id="report-form" class="form-card">
+    <section class="form-section">
+      <span class="step-number">01</span><div><h2>Tell us about it</h2><p>Describe the issue and choose the closest category.</p></div>
+      <label class="field full">Problem description<textarea name="description" rows="4" placeholder="What happened, and where?" required></textarea></label>
+      <label class="field full">Category
+        <select name="category" required>
+          <option value="pothole">Road or pothole</option><option value="garbage">Garbage</option>
+          <option value="drainage">Drainage</option><option value="streetlight">Street light</option><option value="other">Other</option>
+        </select>
+      </label>
+    </section>
+    <section class="form-section">
+      <span class="step-number">02</span><div><h2>Add a photo</h2><p>A clear image helps the team understand the problem.</p></div>
+      <label class="field full">Photo evidence<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+    </section>
+    <section class="form-section">
+      <span class="step-number">03</span><div><h2>Pin the location</h2><p>Use your current location or move the pin to the right spot.</p></div>
+      <button id="location-button" class="button button-outline" type="button">Use my location</button>
+      <div id="map" class="map-frame"></div>
+      <input id="latitude" name="latitude" type="hidden"><input id="longitude" name="longitude" type="hidden">
+    </section>
+    <div class="form-submit"><p>Your tracking token will appear after submission. Keep it safe to check progress.</p><button id="submit-button" class="button button-primary" type="submit">Submit report</button></div>
+  </form>
+  <p id="message" class="notice" role="status"></p>
+</main>
+<footer class="site-footer"><div><strong>NagarSetu</strong><p>Local problems. Collective progress.</p></div><nav aria-label="Footer navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav><small>Community-powered civic reporting</small></footer>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/shared.js"></script><script src="/static/report.js"></script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import numpy as np
 from google.genai import types
 
 EMBEDDING_MODEL = "gemini-embedding-001"   # replaces deprecated text-embedding-004 (shut down Jan 14, 2026)
-SIMILARITY_THRESHOLD = 0.85
+SIMILARITY_THRESHOLD = float(__import__("os").getenv("CLUSTER_SIMILARITY_THRESHOLD", "0.85"))
 
 # In-memory cluster store.
 # NOTE: this resets every time the server restarts. Fine for hackathon demo,

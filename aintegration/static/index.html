@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>NagarSetu | Civic service portal</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-copy"><p class="eyebrow">Better streets start with us</p><h1>Small actions.<br><span>Stronger neighbourhoods.</span></h1><p>Report local civic problems, follow their progress and help your city get better—together.</p>
+      <div class="hero-actions"><a class="button button-primary" href="/report">Report a problem <span aria-hidden="true">→</span></a><a class="button button-light" href="/track">Track complaint</a></div>
+      <p class="hero-note">A simple way for communities and city teams to work together.</p>
+    </div>
+    <div class="hero-art" aria-hidden="true"><div class="sun-disc"></div><div class="city-block block-one"></div><div class="city-block block-two"></div><div class="city-block block-three"></div><div class="road-line"></div><div class="hero-pin"><span></span></div></div>
+  </section>
+  <section class="stats-section" aria-label="Live portal statistics">
+    <div class="section-title"><div><p class="eyebrow">Our city, together</p><h2>Community progress</h2></div><span id="counts-updated" class="muted">Live portal data</span></div>
+    <div class="stats-grid">
+      <article class="stat-card"><span class="stat-icon">↗</span><p>Total reports</p><strong id="report-count">—</strong><small>Reports submitted by residents</small></article>
+      <article class="stat-card accent-stat"><span class="stat-icon">◎</span><p>Open clusters</p><strong id="open-count">—</strong><small>Issues awaiting resolution</small></article>
+      <article class="stat-card"><span class="stat-icon">✓</span><p>Resolved clusters</p><strong id="resolved-count">—</strong><small>Issues confirmed resolved</small></article>
+    </div>
+  </section>
+  <section class="how-section">
+    <div class="section-title"><div><p class="eyebrow">From report to resolution</p><h2>How it works</h2></div><p class="section-intro">Clear updates at every step, from a neighbourhood report to a confirmed fix.</p></div>
+    <div class="steps-grid">
+      <article class="step-card"><span class="step-number">01</span><h3>Report</h3><p>Share a description, photo and location of the civic issue.</p></article>
+      <article class="step-card"><span class="step-number">02</span><h3>Verify</h3><p>Reports are reviewed and similar issues are grouped for city teams.</p></article>
+      <article class="step-card"><span class="step-number">03</span><h3>Resolve</h3><p>Responsible teams are assigned and submit repair evidence.</p></article>
+      <article class="step-card"><span class="step-number">04</span><h3>Confirm</h3><p>Residents can confirm whether the reported issue is fixed.</p></article>
+    </div>
+  </section>
+  <section class="map-section">
+    <div class="section-title"><div><p class="eyebrow">Neighbourhood view</p><h2>Open problem clusters</h2></div><span class="map-legend"><i></i> Open issues</span></div>
+    <div id="public-map" class="map-frame public-map"></div>
+    <p id="map-message" class="muted map-caption" role="status">Loading current open clusters…</p>
+  </section>
+  <section class="coming-section">
+    <div><p class="eyebrow">Looking ahead</p><h2>More ways to make an impact</h2><p>We’re building bridges between civic needs and people ready to help.</p></div>
+    <div class="coming-cards"><article><span>01</span><h3>Student solutions</h3><p>Coming soon: connect student teams with real local challenges.</p><b>Coming soon</b></article><article><span>02</span><h3>Industry funding</h3><p>Coming soon: help organisations support high-impact city projects.</p><b>Coming soon</b></article></div>
+  </section>
+</main>
+<footer class="site-footer"><div><strong>NagarSetu</strong><p>Local problems. Collective progress.</p></div><nav aria-label="Footer navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav><small>Community-powered civic reporting</small></footer>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/shared.js"></script><script src="/static/home.js"></script>
+</body>
+</html>

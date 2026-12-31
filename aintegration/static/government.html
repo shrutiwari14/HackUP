@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>Government dashboard | NagarSetu</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav>
+</header>
+<main class="page-shell">
+  <div class="page-heading"><p class="eyebrow">Municipal operations</p><h1>Government dashboard</h1><p>Review reports, assign teams and verify repair work.</p></div>
+  <form id="login-form" class="form-card compact-card login-card">
+    <h2>Official sign in</h2><p>Sign in with your government portal credentials.</p>
+    <label class="field full">Username<input id="username" autocomplete="username" required></label>
+    <label class="field full">Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="button button-primary" type="submit">Sign in</button>
+  </form>
+  <p id="message" class="notice" role="status"></p>
+  <section id="dashboard" class="dashboard-panel" hidden>
+    <div class="section-title"><div><p class="eyebrow">Operations overview</p><h2>Active clusters</h2></div><button id="logout" class="button button-outline">Sign out</button></div>
+    <div id="map" class="map-frame dashboard-map"></div>
+    <div id="clusters" class="cluster-grid"></div>
+  </section>
+</main>
+<footer class="site-footer"><div><strong>NagarSetu</strong><p>Local problems. Collective progress.</p></div><nav aria-label="Footer navigation"><a href="/">Home</a><a href="/report">Report</a><a href="/track">Track</a><a href="/government">Government login</a></nav><small>Community-powered civic reporting</small></footer>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/shared.js"></script><script src="/static/government.js"></script>
+</body>
+</html>
