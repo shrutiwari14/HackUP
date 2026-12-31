@@ -3,6 +3,7 @@ import math
 import secrets
 import uuid
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -11,6 +12,7 @@ from PIL import Image
 from ai import client
 from config import (
     CATEGORIES,
+    CATEGORY_DEADLINE_HOURS,
     CLUSTER_DISTANCE_METERS,
     CLUSTER_SIMILARITY_THRESHOLD,
     MAX_UPLOAD_BYTES,
@@ -22,6 +24,7 @@ from routes.auth import verify_admin
 from services.embedding_service import get_embedding
 from services.intake_service import classify_report
 from services.priority_service import calculate_cluster_priority, highest_severity
+from services.proximity_service import nearby_sensitive_feature
 from services.repair_verification_service import verify_repair
 from services.summary_service import generate_cluster_summary
 from services.translation_service import translate_report
@@ -281,6 +284,11 @@ async def submit_report(
                     is_repeat=previous_cluster is not None,
                     previous_cluster_id=previous_cluster.id if previous_cluster else None,
                     severity=report.severity,
+                    deadline_at=datetime.now(timezone.utc) + timedelta(
+                        hours=CATEGORY_DEADLINE_HOURS.get(
+                            category, CATEGORY_DEADLINE_HOURS["other"]
+                        )
+                    ),
                 )
                 db.add(matching_cluster)
                 db.commit()
@@ -302,10 +310,27 @@ async def submit_report(
                         report.severity,
                     )
 
+            lookup_succeeded, nearby_feature = nearby_sensitive_feature(
+                latitude,
+                longitude,
+            )
+            if lookup_succeeded and nearby_feature:
+                matching_cluster.near_sensitive_location = True
+                matching_cluster.nearby_feature = nearby_feature
+            if matching_cluster.deadline_at is None:
+                created_at = matching_cluster.created_at or datetime.now(timezone.utc)
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+                matching_cluster.deadline_at = created_at + timedelta(
+                    hours=CATEGORY_DEADLINE_HOURS.get(
+                        category, CATEGORY_DEADLINE_HOURS["other"]
+                    )
+                )
             matching_cluster.priority, matching_cluster.priority_reason = calculate_cluster_priority(
                 matching_cluster.report_count,
                 matching_cluster.severity,
                 matching_cluster.is_repeat,
+                matching_cluster.near_sensitive_location,
             )
             report.cluster_id = matching_cluster.id
             cluster_id = matching_cluster.id
@@ -436,26 +461,50 @@ async def review_report(
 
     report.needs_review = False
     report.ai_result = {**(report.ai_result or {}), "review_status": "approved"}
+    previous_cluster = None
     if report.cluster_id:
         cluster = db.query(Cluster).filter(Cluster.id == report.cluster_id).first()
     else:
         cluster = None
+        closest_distance = None
         for candidate in db.query(Cluster).filter(
             Cluster.category.ilike(report.category),
-            Cluster.status != "closed",
+            Cluster.status == "closed",
             Cluster.latitude.isnot(None),
             Cluster.longitude.isnot(None),
         ).all():
-            if haversine_meters(
+            distance = haversine_meters(
                 report.latitude,
                 report.longitude,
                 candidate.latitude,
                 candidate.longitude,
-            ) <= CLUSTER_DISTANCE_METERS:
-                cluster = candidate
-                break
+            )
+            if distance <= CLUSTER_DISTANCE_METERS and (
+                closest_distance is None or distance < closest_distance
+            ):
+                previous_cluster = candidate
+                closest_distance = distance
+        if previous_cluster is None:
+            for candidate in db.query(Cluster).filter(
+                Cluster.category.ilike(report.category),
+                Cluster.status != "closed",
+                Cluster.latitude.isnot(None),
+                Cluster.longitude.isnot(None),
+            ).all():
+                if haversine_meters(
+                    report.latitude,
+                    report.longitude,
+                    candidate.latitude,
+                    candidate.longitude,
+                ) <= CLUSTER_DISTANCE_METERS:
+                    cluster = candidate
+                    break
 
     if cluster is None:
+        lookup_succeeded, nearby_feature = nearby_sensitive_feature(
+            report.latitude,
+            report.longitude,
+        )
         cluster = Cluster(
             category=report.category,
             location=f"{report.latitude:.6f},{report.longitude:.6f}",
@@ -464,6 +513,16 @@ async def review_report(
             status="open",
             report_count=0,
             priority="Low",
+            severity=report.severity,
+            is_repeat=previous_cluster is not None,
+            previous_cluster_id=previous_cluster.id if previous_cluster else None,
+            near_sensitive_location=lookup_succeeded and nearby_feature is not None,
+            nearby_feature=nearby_feature if lookup_succeeded else None,
+            deadline_at=datetime.now(timezone.utc) + timedelta(
+                hours=CATEGORY_DEADLINE_HOURS.get(
+                    report.category, CATEGORY_DEADLINE_HOURS["other"]
+                )
+            ),
         )
         db.add(cluster)
         db.commit()
@@ -480,6 +539,7 @@ async def review_report(
         cluster.report_count,
         cluster.severity,
         cluster.is_repeat,
+        cluster.near_sensitive_location,
     )
     db.commit()
     return {"id": report.id, "status": "approved", "cluster_id": cluster.id}

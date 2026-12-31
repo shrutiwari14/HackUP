@@ -20,7 +20,13 @@
   <form id="report-form" class="form-card">
     <section class="form-section">
       <span class="step-number">01</span><div><h2>Tell us about it</h2><p>Describe the issue and choose the closest category.</p></div>
-      <label class="field full">Problem description / समस्या का विवरण<textarea name="description" rows="4" placeholder="What happened, and where?" required></textarea></label>
+      <label class="field full">Problem description / समस्या का विवरण<textarea name="description" rows="4" placeholder="What happened, and where? / क्या हुआ और कहाँ?" required></textarea></label>
+      <div id="voice-controls" class="voice-controls" hidden>
+        <label class="field">Voice language / आवाज़ की भाषा
+          <select id="voice-language"><option value="hi-IN">Hindi / हिन्दी</option><option value="en-IN">English / अंग्रेज़ी</option></select>
+        </label>
+        <button id="voice-button" class="button button-outline" type="button">Speak report / बोलकर बताएँ</button>
+      </div>
       <button id="suggest-button" class="button button-outline" type="button">Suggest category and severity / श्रेणी और गंभीरता सुझाएँ</button>
       <p id="suggestion-message" class="muted" role="status"></p>
       <button id="apply-suggestion" class="button button-outline" type="button" hidden>Use suggested category / सुझाई गई श्रेणी चुनें</button>

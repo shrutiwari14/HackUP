@@ -32,7 +32,9 @@ async function openCluster(clusterId) {
   const metadata = document.createElement("p");
   metadata.textContent = cluster.category + " · " + cluster.report_count + " reports · " +
     (cluster.severity || "severity pending review") + " severity · " + cluster.priority +
-    " priority: " + (cluster.priority_reason || "No priority explanation");
+    " priority: " + (cluster.priority_reason || "No priority explanation") +
+    (cluster.deadline_at ? " · Due: " + new Date(cluster.deadline_at).toLocaleString() : "") +
+    (cluster.is_overdue ? " · OVERDUE" : "");
   article.append(back, title);
   if (cluster.is_repeat) {
     const repeatBadge = badge("repeat");
@@ -240,7 +242,9 @@ async function loadClusters() {
     empty.textContent = "No clusters are available yet.";
     container.append(empty);
   }
-  const escalatedClusters = clusters.filter(cluster => cluster.escalated);
+  const escalatedClusters = clusters.filter(
+    cluster => cluster.escalated && cluster.status !== "closed"
+  );
   if (!escalatedClusters.length) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
@@ -256,10 +260,12 @@ async function loadClusters() {
     const heading = document.createElement("h3");
     heading.textContent = cluster.headline || cluster.category + " cluster #" + cluster.id;
     const reason = document.createElement("p");
-    reason.textContent = cluster.escalation_reason || "Requires senior review";
+    reason.textContent = (cluster.escalation_reason || "Requires senior review") +
+      (cluster.deadline_at ? " · Ticket deadline: " + new Date(cluster.deadline_at).toLocaleString() : "") +
+      (cluster.is_overdue ? " · OVERDUE" : "");
     const button = document.createElement("button");
     button.className = "button button-outline";
-    button.textContent = "View ticket";
+    button.textContent = "View ticket / टिकट देखें";
     button.addEventListener("click", () => openCluster(cluster.id));
     card.append(label, heading, reason, button);
     escalationContainer.append(card);
@@ -279,6 +285,8 @@ async function loadClusters() {
     detail.textContent = cluster.category + " · " + cluster.report_count + " reports · " +
       (cluster.severity || "severity pending review") + " severity · " + cluster.priority +
       " priority: " + (cluster.priority_reason || "No priority explanation") +
+      (cluster.deadline_at ? " · Due: " + new Date(cluster.deadline_at).toLocaleString() : "") +
+      (cluster.is_overdue ? " · OVERDUE" : "") +
       (cluster.assignee ? " · Assigned: " + cluster.assignee : "");
     const detailButton = document.createElement("button");
     detailButton.className = "button button-outline";

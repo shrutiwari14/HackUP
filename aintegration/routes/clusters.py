@@ -27,13 +27,13 @@ class AssignRequest(BaseModel):
 @router.get("/public/summary")
 async def public_summary(db: Session = Depends(get_db)):
     report_count = db.query(func.count(Report.id)).scalar() or 0
-    open_count = db.query(func.count(Cluster.id)).filter(Cluster.status != "closed").scalar() or 0
+    open_problems = db.query(Cluster).filter(Cluster.status != "closed").all()
+    open_count = len(open_problems)
     resolved_count = db.query(func.count(Cluster.id)).filter(Cluster.status == "closed").scalar() or 0
-    open_clusters = db.query(Cluster).filter(
-        Cluster.status != "closed",
-        Cluster.latitude.isnot(None),
-        Cluster.longitude.isnot(None),
-    ).all()
+    map_clusters = [
+        cluster for cluster in open_problems
+        if cluster.latitude is not None and cluster.longitude is not None
+    ]
     return {
         "counts": {
             "reports": report_count,
@@ -51,7 +51,18 @@ async def public_summary(db: Session = Depends(get_db)):
                 "priority": cluster.priority,
                 "priority_reason": cluster.priority_reason,
             }
-            for cluster in open_clusters
+            for cluster in map_clusters
+        ],
+        "open_problems": [
+            {
+                "category": cluster.category,
+                "report_count": cluster.report_count,
+                "status": cluster.status,
+                "severity": cluster.severity,
+                "priority": cluster.priority,
+                "priority_reason": cluster.priority_reason,
+            }
+            for cluster in open_problems
         ],
     }
 
@@ -91,6 +102,9 @@ async def list_clusters(
             "priority": item.priority,
             "priority_reason": item.priority_reason,
             "severity": item.severity,
+            "nearby_feature": item.nearby_feature,
+            "deadline_at": item.deadline_at.isoformat() if item.deadline_at else None,
+            "is_overdue": is_overdue(item.deadline_at),
             "assignee": item.assignee,
             "headline": item.headline,
             "summary": item.summary,
@@ -153,6 +167,9 @@ async def cluster_detail(
         "priority_reason": cluster.priority_reason,
         "severity": cluster.severity,
         "severity_overridden": cluster.severity_overridden,
+        "nearby_feature": cluster.nearby_feature,
+        "deadline_at": cluster.deadline_at.isoformat() if cluster.deadline_at else None,
+        "is_overdue": is_overdue(cluster.deadline_at),
         "assignee": cluster.assignee,
         "headline": cluster.headline,
         "summary": cluster.summary,
@@ -207,6 +224,14 @@ class SeverityRequest(BaseModel):
     severity: str
 
 
+def is_overdue(deadline_at: datetime | None) -> bool:
+    if deadline_at is None:
+        return False
+    if deadline_at.tzinfo is None:
+        deadline_at = deadline_at.replace(tzinfo=timezone.utc)
+    return deadline_at < datetime.now(timezone.utc)
+
+
 @router.patch("/{cluster_id}/severity")
 async def change_cluster_severity(
     cluster_id: int,
@@ -226,6 +251,7 @@ async def change_cluster_severity(
         cluster.report_count,
         cluster.severity,
         cluster.is_repeat,
+        cluster.near_sensitive_location,
     )
     db.commit()
     return {

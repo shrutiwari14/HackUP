@@ -14,6 +14,36 @@ const applySuggestionButton = document.querySelector("#apply-suggestion");
 const categoryInput = document.querySelector('[name="category"]');
 let intakeSuggestion;
 
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const voiceControls = document.querySelector("#voice-controls");
+const voiceButton = document.querySelector("#voice-button");
+if (SpeechRecognition) {
+  voiceControls.hidden = false;
+  voiceButton.addEventListener("click", () => {
+    const recognition = new SpeechRecognition();
+    recognition.lang = document.querySelector("#voice-language").value;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    voiceButton.disabled = true;
+    suggestionMessage.textContent = "Listening… / सुन रहा है…";
+    recognition.onresult = event => {
+      const transcript = event.results[0][0].transcript;
+      const descriptionInput = document.querySelector('[name="description"]');
+      descriptionInput.value = descriptionInput.value
+        ? descriptionInput.value + " " + transcript
+        : transcript;
+      suggestionMessage.textContent = "Voice added to description. / आवाज़ विवरण में जोड़ी गई।";
+    };
+    recognition.onerror = () => {
+      suggestionMessage.textContent = "Voice input failed. Please type your report. / आवाज़ इनपुट विफल हुआ।";
+    };
+    recognition.onend = () => {
+      voiceButton.disabled = false;
+    };
+    recognition.start();
+  });
+}
+
 suggestionButton.addEventListener("click", async () => {
   const description = document.querySelector('[name="description"]').value.trim();
   if (!description) {

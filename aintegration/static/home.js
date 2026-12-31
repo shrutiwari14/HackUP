@@ -46,13 +46,13 @@ async function loadPublicSummary() {
     resolvedCount.textContent = numberFormat.format(data.counts.resolved_clusters);
     addPublicMarkers(data.map_clusters);
     openProblemList.textContent = "";
-    if (!data.map_clusters.length) {
+    if (!data.open_problems.length) {
       const empty = document.createElement("p");
       empty.className = "empty-state";
       empty.textContent = "No open problems with mapped locations.";
       openProblemList.append(empty);
     }
-    for (const cluster of data.map_clusters) {
+    for (const cluster of data.open_problems) {
       const card = document.createElement("article");
       card.className = "open-problem-card";
       const category = document.createElement("h3");
@@ -69,7 +69,7 @@ async function loadPublicSummary() {
     }
     mapMessage.textContent = data.map_clusters.length
       ? "Showing current open clusters from the portal database."
-      : "There are no open clusters with mapped locations yet.";
+      : "No open clusters have mapped locations yet.";
   } catch {
     for (const count of [reportCount, openCount, resolvedCount]) count.textContent = "Unavailable";
     mapMessage.textContent = "Live portal information is temporarily unavailable.";

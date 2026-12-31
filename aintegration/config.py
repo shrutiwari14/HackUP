@@ -21,3 +21,12 @@ CATEGORIES = (
     "traffic",
     "other",
 )
+CATEGORY_DEADLINE_HOURS = {
+    "pothole": 72,
+    "streetlight": 72,
+    "garbage": 48,
+    "water": 24,
+    "fallen_tree": 12,
+    "traffic": 12,
+    "other": 168,
+}

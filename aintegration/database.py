@@ -36,6 +36,9 @@ def create_database() -> None:
                 "severity": "VARCHAR(20) NULL",
                 "severity_overridden": "BOOLEAN NOT NULL DEFAULT 0",
                 "priority_reason": "TEXT NULL",
+                "near_sensitive_location": "BOOLEAN NOT NULL DEFAULT 0",
+                "nearby_feature": "VARCHAR(30) NULL",
+                "deadline_at": "DATETIME NULL",
             },
             "reports": {
                 "ai_suggested_category": "VARCHAR(100) NULL",
