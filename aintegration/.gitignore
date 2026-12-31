@@ -3,3 +3,7 @@ venv/
 __pycache__/
 *.pyc
 freeze
+*.db
+*.sqlite
+*.sqlite3
+uploads/
