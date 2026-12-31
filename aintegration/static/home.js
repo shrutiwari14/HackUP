@@ -2,6 +2,7 @@ const reportCount = document.querySelector("#report-count");
 const openCount = document.querySelector("#open-count");
 const resolvedCount = document.querySelector("#resolved-count");
 const mapMessage = document.querySelector("#map-message");
+const openProblemList = document.querySelector("#open-problem-list");
 const numberFormat = new Intl.NumberFormat();
 let publicMap;
 
@@ -44,6 +45,26 @@ async function loadPublicSummary() {
     openCount.textContent = numberFormat.format(data.counts.open_clusters);
     resolvedCount.textContent = numberFormat.format(data.counts.resolved_clusters);
     addPublicMarkers(data.map_clusters);
+    openProblemList.textContent = "";
+    if (!data.map_clusters.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No open problems with mapped locations.";
+      openProblemList.append(empty);
+    }
+    for (const cluster of data.map_clusters) {
+      const card = document.createElement("article");
+      card.className = "open-problem-card";
+      const category = document.createElement("h3");
+      category.textContent = cluster.category;
+      const status = document.createElement("span");
+      status.className = "status-badge status-" + cluster.status;
+      status.textContent = cluster.status.replaceAll("_", " ");
+      const count = document.createElement("p");
+      count.textContent = numberFormat.format(cluster.report_count) + " reports";
+      card.append(category, status, count);
+      openProblemList.append(card);
+    }
     mapMessage.textContent = data.map_clusters.length
       ? "Showing current open clusters from the portal database."
       : "There are no open clusters with mapped locations yet.";

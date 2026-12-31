@@ -1,5 +1,5 @@
-# SIH26-Problem2Impact
-SIH 2026 PS43: AI-powered platform connecting societal challenges with universities, industry and solution teams.
+# NagarSetu
+Citizen grievance portal for tier-2 and tier-3 cities.
 
 ## Run
 
@@ -23,6 +23,7 @@ and set `SESSION_SECRET` to a random secret.
 
 ## Pages
 
-- Report: `http://127.0.0.1:8000/`
+- Home: `http://127.0.0.1:8000/`
+- Report: `http://127.0.0.1:8000/report`
 - Track: `http://127.0.0.1:8000/track`
 - Government: `http://127.0.0.1:8000/government`
