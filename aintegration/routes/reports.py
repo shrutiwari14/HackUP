@@ -1,5 +1,8 @@
 import io
+import logging
 import math
+import os
+import re
 import secrets
 import uuid
 from pathlib import Path
@@ -32,6 +35,12 @@ from services.vision_service import verify_pothole_image
 
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+LOGGER = logging.getLogger(__name__)
+SECRET_ASSIGNMENT_PATTERN = re.compile(
+    r"(?i)(\b(?:x-goog-api-key|api[_-]?key|key|token|secret|password)\b\s*[:=]\s*)"
+    r"(['\"]?)([^&,\s'\"}]+)"
+)
+BEARER_TOKEN_PATTERN = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/-]+=*")
 
 
 class ReportSubmission(BaseModel):
@@ -44,6 +53,15 @@ class TranslateRequest(BaseModel):
 
 class DescriptionRequest(BaseModel):
     description: str
+
+
+def _safe_exception_message(exc: Exception) -> str:
+    message = str(exc)
+    for name, value in os.environ.items():
+        if value and any(part in name.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD")):
+            message = message.replace(value, "[REDACTED]")
+    message = SECRET_ASSIGNMENT_PATTERN.sub(r"\1\2[REDACTED]", message)
+    return BEARER_TOKEN_PATTERN.sub(r"\1[REDACTED]", message)
 
 
 def cosine_similarity(v1, v2) -> float:
@@ -373,6 +391,11 @@ async def suggest_intake(payload: DescriptionRequest):
     try:
         return classify_report(client, payload.description.strip())
     except Exception as exc:
+        LOGGER.error(
+            "AI suggestion failed (%s): %s",
+            type(exc).__name__,
+            _safe_exception_message(exc),
+        )
         raise HTTPException(status_code=503, detail="AI suggestion is unavailable") from exc
 
 

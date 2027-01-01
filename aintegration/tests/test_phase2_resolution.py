@@ -1,5 +1,6 @@
 import io
 import hashlib
+import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -388,6 +389,28 @@ def test_category_suggestion_endpoint_returns_mocked_ai_result(client, monkeypat
     assert response.json()["category"] == "fallen_tree"
     assert response.json()["severity"] == "high"
     assert response.json()["confidence"] == 0.94
+
+
+def test_category_suggestion_logs_failure_without_secrets(client, monkeypatch, caplog):
+    secret = "test-gemini-secret"
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
+
+    def fail_classification(client, text):
+        raise RuntimeError(f"request failed key={secret}; upstream unavailable")
+
+    monkeypatch.setattr(reports_routes, "classify_report", fail_classification)
+
+    with caplog.at_level(logging.ERROR, logger="routes.reports"):
+        response = client.post(
+            "/reports/suggest",
+            json={"description": "A blocked drain"},
+        )
+
+    assert response.status_code == 503
+    assert "RuntimeError" in caplog.text
+    assert "upstream unavailable" in caplog.text
+    assert secret not in caplog.text
+    assert "key=[REDACTED]" in caplog.text
 
 
 def test_osm_proximity_cache_and_service_failure(monkeypatch):

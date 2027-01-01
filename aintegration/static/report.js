@@ -12,7 +12,15 @@ const suggestionMessage = document.querySelector("#suggestion-message");
 const suggestionButton = document.querySelector("#suggest-button");
 const applySuggestionButton = document.querySelector("#apply-suggestion");
 const categoryInput = document.querySelector('[name="category"]');
+const descriptionInput = document.querySelector('[name="description"]');
 let intakeSuggestion;
+
+function clearIntakeSuggestion() {
+  intakeSuggestion = undefined;
+  applySuggestionButton.hidden = true;
+}
+
+descriptionInput.addEventListener("input", clearIntakeSuggestion);
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voiceControls = document.querySelector("#voice-controls");
@@ -28,10 +36,10 @@ if (SpeechRecognition) {
     suggestionMessage.textContent = "Listening… / सुन रहा है…";
     recognition.onresult = event => {
       const transcript = event.results[0][0].transcript;
-      const descriptionInput = document.querySelector('[name="description"]');
       descriptionInput.value = descriptionInput.value
         ? descriptionInput.value + " " + transcript
         : transcript;
+      clearIntakeSuggestion();
       suggestionMessage.textContent = "Voice added to description. / आवाज़ विवरण में जोड़ी गई।";
     };
     recognition.onerror = () => {
@@ -45,11 +53,13 @@ if (SpeechRecognition) {
 }
 
 suggestionButton.addEventListener("click", async () => {
-  const description = document.querySelector('[name="description"]').value.trim();
+  const description = descriptionInput.value.trim();
   if (!description) {
+    clearIntakeSuggestion();
     suggestionMessage.textContent = "Add a description first. / पहले समस्या का विवरण लिखें।";
     return;
   }
+  clearIntakeSuggestion();
   suggestionButton.disabled = true;
   suggestionMessage.textContent = "Getting AI suggestion… / AI सुझाव लिया जा रहा है…";
   try {
@@ -118,6 +128,7 @@ document.querySelector("#location-button").addEventListener("click", () => {
 
 document.querySelector("#report-form").addEventListener("submit", async event => {
   event.preventDefault();
+  const form = event.currentTarget;
   if (!latitudeInput.value || !longitudeInput.value) {
     message.textContent = "Choose a location using the button or by tapping the map.";
     return;
@@ -125,13 +136,55 @@ document.querySelector("#report-form").addEventListener("submit", async event =>
   const submitButton = document.querySelector("#submit-button");
   submitButton.disabled = true;
   message.textContent = "Submitting your report…";
+  let response;
   try {
-    const response = await fetch("/reports/submit", { method: "POST", body: new FormData(event.currentTarget) });
-    const data = await response.json();
-    if (!response.ok) {
-      message.textContent = data.detail || "Submission failed. Please try again.";
+    try {
+      response = await fetch("/reports/submit", {
+        method: "POST",
+        body: new FormData(form)
+      });
+    } catch (error) {
+      console.error("Report submission request failed before receiving a response:", error);
+      message.textContent = "Could not reach the portal. Check your connection and try again.";
       return;
     }
+
+    let data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      console.error("Could not parse the report submission response:", error);
+      message.textContent =
+        `The portal returned an unreadable response (HTTP ${response.status}). ` +
+        "Your report may have been received; check before retrying.";
+      return;
+    }
+
+    if (!data || typeof data !== "object") {
+      message.textContent =
+        `The portal returned invalid data (HTTP ${response.status}). ` +
+        "Your report may have been received; check before retrying.";
+      return;
+    }
+
+    if (!response.ok) {
+      const detail = typeof data.detail === "string"
+        ? data.detail.trim()
+        : Array.isArray(data.detail)
+          ? data.detail.map(item => item && item.msg).filter(Boolean).join("; ")
+          : "";
+      message.textContent = detail
+        ? `Submission failed: ${detail}`
+        : `Submission failed (HTTP ${response.status}).`;
+      return;
+    }
+    if (typeof data.tracking_token !== "string" || !data.tracking_token) {
+      message.textContent =
+        "The portal accepted the request but did not return a tracking token. " +
+        "Contact support before submitting again.";
+      return;
+    }
+
     const suggestion = data.suggested_category
       ? " AI category: " + data.suggested_category + " / severity: " + data.severity + "."
       : "";
@@ -139,15 +192,18 @@ document.querySelector("#report-form").addEventListener("submit", async event =>
       ? "Report received and queued for review. / शिकायत समीक्षा के लिए भेजी गई। "
       : "Report received. / शिकायत प्राप्त हुई। ") +
       "Tracking token / ट्रैकिंग टोकन: " + data.tracking_token + "." + suggestion;
-    event.currentTarget.reset();
+    form.reset();
     latitudeInput.value = "";
     longitudeInput.value = "";
     if (reportMarker) {
       reportMap.removeLayer(reportMarker);
       reportMarker = null;
     }
-  } catch {
-    message.textContent = "Could not reach the portal. Check your connection and try again.";
+  } catch (error) {
+    console.error("Could not process the report submission response:", error);
+    message.textContent =
+      `The portal responded (HTTP ${response.status}), but the result could not be processed. ` +
+      "Your report may have been received; check before retrying.";
   } finally {
     submitButton.disabled = false;
   }

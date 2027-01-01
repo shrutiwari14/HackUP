@@ -104,6 +104,7 @@ a { color: inherit; }
 .field input[type=file] { padding: 10px; }
 .form-submit { padding: 22px 30px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .voice-controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.button[hidden], .voice-controls[hidden] { display: none; }
 .voice-controls .field { min-width: 190px; }
 .form-submit p { color: var(--muted); margin: 0; font-size: .86rem; max-width: 470px; }
 .notice { min-height: 1.5em; color: var(--navy-2); font-weight: 600; margin: 16px 0; overflow-wrap: anywhere; }
