@@ -3,36 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102a43">
-  <title>Government dashboard | NagarSetu</title>
+  <meta name="theme-color" content="#0F2A4D">
+  <title data-en="Government dashboard | NagarSetu" data-hi="सरकारी डैशबोर्ड | नगरसेतु">Government dashboard | NagarSetu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F2A4D'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='42' font-weight='700' fill='%23F97316'%3EN%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
-  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav>
+  <a class="brand" href="/" aria-label="NagarSetu home" data-en-aria-label="NagarSetu home" data-hi-aria-label="नगरसेतु मुखपृष्ठ"><span class="brand-mark">N</span><span>NagarSetu<small data-en="Civic service portal" data-hi="नागरिक सेवा पोर्टल">Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav" data-en="Menu" data-hi="मेनू">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation" data-en-aria-label="Main navigation" data-hi-aria-label="मुख्य नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav>
+  <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch language" data-en-aria-label="Switch language" data-hi-aria-label="भाषा बदलें">हिन्दी</button>
 </header>
 <main class="page-shell">
-  <div class="page-heading"><p class="eyebrow">Municipal operations</p><h1>Government dashboard</h1><p>Review reports, assign teams and verify repair work.</p></div>
+  <div class="page-heading"><p class="eyebrow" data-en="Operations" data-hi="संचालन">Operations</p><h1 data-en="Government dashboard" data-hi="सरकारी डैशबोर्ड">Government dashboard</h1><p data-en="Review reports, assign teams and verify repair work." data-hi="शिकायतों की समीक्षा करें, टीमें आवंटित करें और मरम्मत की पुष्टि करें।">Review reports, assign teams and verify repair work.</p></div>
   <form id="login-form" class="form-card compact-card login-card">
-    <h2>Official sign in</h2><p>Sign in with your government portal credentials.</p>
-    <label class="field full">Username / उपयोगकर्ता नाम<input id="username" autocomplete="username" required></label>
-    <label class="field full">Password / पासवर्ड<input id="password" type="password" autocomplete="current-password" required></label>
-    <button class="button button-primary" type="submit">Sign in / लॉगिन करें</button>
+    <h2 data-en="Sign in" data-hi="लॉगिन करें">Sign in</h2><p data-en="Sign in with your government portal credentials." data-hi="अपने सरकारी पोर्टल के लॉगिन विवरण से प्रवेश करें।">Sign in with your government portal credentials.</p>
+    <label class="field full"><span data-en="Username" data-hi="उपयोगकर्ता नाम">Username</span><input id="username" autocomplete="username"></label>
+    <label class="field full"><span data-en="Password" data-hi="पासवर्ड">Password</span><input id="password" type="password" autocomplete="current-password"></label>
+    <button class="button button-primary" type="submit" data-en="Sign in" data-hi="लॉगिन करें">Sign in</button>
   </form>
   <p id="message" class="notice" role="status"></p>
   <section id="dashboard" class="dashboard-panel" hidden>
-    <div class="section-title"><div><p class="eyebrow">Operations overview</p><h2>Active clusters</h2></div><button id="logout" class="button button-outline">Sign out / लॉगआउट</button></div>
-    <section class="review-queue"><div class="section-title"><div><p class="eyebrow">Human review</p><h2>Reports needing review</h2></div></div><div id="review-reports" class="cluster-grid"></div></section>
-    <section class="escalated-queue"><div class="section-title"><div><p class="eyebrow">Needs senior attention</p><h2>Escalated: senior officer</h2></div></div><div id="escalated-clusters" class="cluster-grid"></div></section>
-    <div id="map" class="map-frame dashboard-map"></div>
+    <div class="section-title"><div><p class="eyebrow" data-en="Operations overview" data-hi="संचालन सारांश">Operations overview</p><h2 data-en="Active clusters" data-hi="सक्रिय समूह">Active clusters</h2></div><button id="logout" class="button button-outline" data-en="Sign out" data-hi="लॉगआउट">Sign out</button></div>
+    <section class="government-stats" aria-label="Cluster counts" data-en-aria-label="Cluster counts" data-hi-aria-label="समूहों की संख्या">
+      <article class="government-stat"><span data-en="Total clusters" data-hi="कुल समूह">Total clusters</span><strong id="government-count-total">—</strong></article>
+      <article class="government-stat"><span data-en="Open clusters" data-hi="खुले समूह">Open clusters</span><strong id="government-count-open">—</strong></article>
+      <article class="government-stat"><span data-en="Escalated tickets" data-hi="बढ़ाए गए मामले">Escalated tickets</span><strong id="government-count-escalated">—</strong></article>
+      <article class="government-stat"><span data-en="High priority" data-hi="उच्च प्राथमिकता">High priority</span><strong id="government-count-high">—</strong></article>
+    </section>
+    <section class="review-queue"><div class="section-title"><div><p class="eyebrow" data-en="Human review" data-hi="मानवीय समीक्षा">Human review</p><h2 data-en="Reports needing review" data-hi="समीक्षा योग्य शिकायतें">Reports needing review</h2></div></div><div id="review-reports" class="cluster-grid"></div></section>
+    <section class="escalated-queue"><div class="section-title"><div><p class="eyebrow" data-en="Needs senior attention" data-hi="वरिष्ठ ध्यान आवश्यक">Needs senior attention</p><h2 data-en="Escalated tickets" data-hi="बढ़ाए गए मामले">Escalated tickets</h2></div></div><div id="escalated-clusters" class="cluster-grid"></div></section>
+    <div class="government-map-layout"><div id="map" class="map-frame dashboard-map"></div><aside class="priority-panel"><h2 data-en="Priority list" data-hi="प्राथमिकता सूची">Priority list</h2><div id="priority-list" class="priority-list"></div></aside></div>
+    <div class="section-title cluster-list-heading"><div><p class="eyebrow" data-en="Current work" data-hi="मौजूदा काम">Current work</p><h2 data-en="All clusters" data-hi="सभी समूह">All clusters</h2></div></div>
     <div id="clusters" class="cluster-grid"></div>
   </section>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation" data-en-aria-label="Footer navigation" data-hi-aria-label="फ़ुटर नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav></footer>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/static/shared.js"></script><script src="/static/government.js"></script>
+<script src="/static/shared.js?v=3"></script><script src="/static/government.js?v=3"></script>
 </body>
 </html>

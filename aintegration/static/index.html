@@ -3,40 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102a43">
-  <title>NagarSetu | Civic service portal</title>
+  <meta name="theme-color" content="#0F2A4D">
+  <title data-en="NagarSetu | Civic service portal" data-hi="नगरसेतु | नागरिक सेवा पोर्टल">NagarSetu | Civic service portal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F2A4D'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='42' font-weight='700' fill='%23F97316'%3EN%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
-  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav>
+  <a class="brand" href="/" aria-label="NagarSetu home" data-en-aria-label="NagarSetu home" data-hi-aria-label="नगरसेतु मुखपृष्ठ"><span class="brand-mark">N</span><span>NagarSetu<small data-en="Civic service portal" data-hi="नागरिक सेवा पोर्टल">Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav" data-en="Menu" data-hi="मेनू">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation" data-en-aria-label="Main navigation" data-hi-aria-label="मुख्य नेविगेशन">
+    <a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a>
+  </nav>
+  <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch language" data-en-aria-label="Switch language" data-hi-aria-label="भाषा बदलें">हिन्दी</button>
 </header>
 <main>
   <section class="hero home-hero">
-    <div class="hero-copy"><p class="eyebrow">NagarSetu civic portal</p><h1>Report a problem.<br><span>Track what happens.</span></h1>
-      <div class="hero-actions"><a class="button button-primary" href="/report">Report a problem / समस्या बताएँ <span aria-hidden="true">→</span></a><a class="button button-light" href="/track">Track complaint / शिकायत देखें</a></div>
+    <div class="hero-copy">
+      <p class="eyebrow" data-en="NagarSetu civic portal" data-hi="नगरसेतु नागरिक पोर्टल">NagarSetu civic portal</p>
+      <h1><span data-en="Report a problem." data-hi="समस्या की शिकायत करें।">Report a problem.</span><br><span data-en="Track what happens." data-hi="कार्रवाई की स्थिति देखें।">Track what happens.</span></h1>
+      <div class="hero-actions">
+        <a class="button button-primary" href="/report"><span data-en="Report a problem" data-hi="समस्या की शिकायत करें">Report a problem</span><span aria-hidden="true">→</span></a>
+        <a class="button button-light" href="/track" data-en="Track complaint" data-hi="शिकायत की स्थिति देखें">Track complaint</a>
+      </div>
     </div>
     <div class="hero-art" aria-hidden="true"><div class="sun-disc"></div><div class="city-block block-one"></div><div class="city-block block-two"></div><div class="city-block block-three"></div><div class="road-line"></div><div class="hero-pin"><span></span></div></div>
   </section>
-  <section class="stats-section" aria-label="Live portal statistics">
-    <div class="section-title"><div><p class="eyebrow">Our city, together</p><h2>Community progress</h2></div><span id="counts-updated" class="muted">Live portal data</span></div>
+  <section class="stats-section" aria-label="Live portal statistics" data-en-aria-label="Live portal statistics" data-hi-aria-label="पोर्टल के लाइव आँकड़े">
+    <div class="section-title"><div><p class="eyebrow" data-en="Our city, together" data-hi="हमारा शहर, हमारी भागीदारी">Our city, together</p><h2 data-en="Community progress" data-hi="समुदाय की प्रगति">Community progress</h2></div><span id="counts-updated" class="muted" data-en="Live portal data" data-hi="पोर्टल का लाइव डेटा">Live portal data</span></div>
     <div class="stats-grid">
-      <article class="stat-card"><span class="stat-icon">↗</span><p>Total reports</p><strong id="report-count">—</strong><small>Reports submitted by residents</small></article>
-      <article class="stat-card accent-stat"><span class="stat-icon">◎</span><p>Open clusters</p><strong id="open-count">—</strong><small>Issues awaiting resolution</small></article>
-      <article class="stat-card"><span class="stat-icon">✓</span><p>Resolved clusters</p><strong id="resolved-count">—</strong><small>Issues confirmed resolved</small></article>
+      <article class="stat-card"><span class="stat-icon" aria-hidden="true">↗</span><p data-en="Total reports" data-hi="कुल शिकायतें">Total reports</p><strong id="report-count">—</strong><small data-en="Reports submitted by residents" data-hi="निवासियों द्वारा जमा शिकायतें">Reports submitted by residents</small></article>
+      <article class="stat-card accent-stat"><span class="stat-icon" aria-hidden="true">◎</span><p data-en="Open clusters" data-hi="खुले समूह">Open clusters</p><strong id="open-count">—</strong><small data-en="Issues awaiting resolution" data-hi="समाधान की प्रतीक्षा में समस्याएँ">Issues awaiting resolution</small></article>
+      <article class="stat-card"><span class="stat-icon" aria-hidden="true">✓</span><p data-en="Resolved clusters" data-hi="हल किए गए समूह">Resolved clusters</p><strong id="resolved-count">—</strong><small data-en="Issues confirmed resolved" data-hi="समाधान की पुष्टि हुई समस्याएँ">Issues confirmed resolved</small></article>
     </div>
   </section>
   <section class="map-section">
-    <div class="section-title"><div><p class="eyebrow">Neighbourhood view</p><h2>Open problems</h2></div><span class="map-legend"><i></i> Open issues</span></div>
+    <div class="section-title"><div><p class="eyebrow" data-en="Neighbourhood view" data-hi="पड़ोस का दृश्य">Neighbourhood view</p><h2 data-en="Open problems" data-hi="खुली समस्याएँ">Open problems</h2></div><span class="map-legend"><i></i><span data-en="Open issues" data-hi="खुले मामले">Open issues</span></span></div>
     <div class="open-problems-layout"><div id="public-map" class="map-frame public-map"></div><div id="open-problem-list" class="open-problem-list" aria-live="polite"></div></div>
-    <p id="map-message" class="muted map-caption" role="status">Loading current open clusters…</p>
+    <p id="map-message" class="muted map-caption" role="status" data-en="Loading current open clusters…" data-hi="मौजूदा खुले समूह लोड हो रहे हैं…">Loading current open clusters…</p>
   </section>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation" data-en-aria-label="Footer navigation" data-hi-aria-label="फ़ुटर नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav></footer>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/static/shared.js"></script><script src="/static/home.js"></script>
+<script src="/static/shared.js?v=3"></script><script src="/static/home.js?v=3"></script>
 </body>
 </html>

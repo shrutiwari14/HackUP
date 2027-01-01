@@ -3,59 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102a43">
-  <title>Report a problem | NagarSetu</title>
+  <meta name="theme-color" content="#0F2A4D">
+  <title data-en="Report a problem | NagarSetu" data-hi="समस्या की शिकायत | नगरसेतु">Report a problem | NagarSetu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F2A4D'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='42' font-weight='700' fill='%23F97316'%3EN%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
-  <nav id="site-nav" class="site-nav" aria-label="Main navigation">
-    <a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a>
+  <a class="brand" href="/" aria-label="NagarSetu home" data-en-aria-label="NagarSetu home" data-hi-aria-label="नगरसेतु मुखपृष्ठ"><span class="brand-mark">N</span><span>NagarSetu<small data-en="Civic service portal" data-hi="नागरिक सेवा पोर्टल">Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav" data-en="Menu" data-hi="मेनू">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation" data-en-aria-label="Main navigation" data-hi-aria-label="मुख्य नेविगेशन">
+    <a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a>
   </nav>
+  <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch language" data-en-aria-label="Switch language" data-hi-aria-label="भाषा बदलें">हिन्दी</button>
 </header>
 <main class="page-shell">
-  <div class="page-heading"><p class="eyebrow">Help improve your neighbourhood</p><h1>Report a civic problem</h1><p>Share what needs attention. Add a photo and location so the right team can act.</p></div>
+  <div class="page-heading"><p class="eyebrow" data-en="Help improve your neighbourhood" data-hi="अपने पड़ोस को बेहतर बनाने में मदद करें">Help improve your neighbourhood</p><h1 data-en="Report a civic problem" data-hi="नागरिक समस्या की शिकायत करें">Report a civic problem</h1><p data-en="Share what needs attention. Add a photo and location so the right team can act." data-hi="समस्या बताएँ। सही टीम तक पहुँचाने के लिए तस्वीर और स्थान जोड़ें।">Share what needs attention. Add a photo and location so the right team can act.</p></div>
+  <ol class="report-stepper" aria-label="Report steps" data-en-aria-label="Report steps" data-hi-aria-label="शिकायत के चरण">
+    <li class="is-current" data-step-indicator="0"><span>1</span><span data-en="Describe" data-hi="विवरण">Describe</span></li>
+    <li data-step-indicator="1"><span>2</span><span data-en="Photo" data-hi="तस्वीर">Photo</span></li>
+    <li data-step-indicator="2"><span>3</span><span data-en="Location" data-hi="स्थान">Location</span></li>
+  </ol>
+  <div class="step-progress" role="progressbar" aria-label="Report form progress" data-en-aria-label="Report form progress" data-hi-aria-label="शिकायत फ़ॉर्म की प्रगति" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span id="step-progress-fill"></span></div>
   <form id="report-form" class="form-card">
-    <section class="form-section">
-      <span class="step-number">01</span><div><h2>Tell us about it</h2><p>Describe the issue and choose the closest category.</p></div>
-      <label class="field full">Problem description / समस्या का विवरण<textarea name="description" rows="4" placeholder="What happened, and where? / क्या हुआ और कहाँ?" required></textarea></label>
+    <section class="form-section report-step-panel" data-report-step="0">
+      <span class="step-number">01</span><div><h2 data-en="Tell us about it" data-hi="समस्या के बारे में बताएँ">Tell us about it</h2><p data-en="Describe the issue. AI will translate and classify it." data-hi="समस्या का विवरण दें। AI इसका अनुवाद और वर्गीकरण करेगा।">Describe the issue. AI will translate and classify it.</p></div>
+      <label class="field full"><span data-en="Problem description" data-hi="समस्या का विवरण">Problem description</span><textarea name="description" rows="4" data-en-placeholder="What happened, and where?" data-hi-placeholder="क्या हुआ और कहाँ?" placeholder="What happened, and where?"></textarea></label>
       <div id="voice-controls" class="voice-controls" hidden>
-        <label class="field">Voice language / आवाज़ की भाषा
-          <select id="voice-language"><option value="hi-IN">Hindi / हिन्दी</option><option value="en-IN">English / अंग्रेज़ी</option></select>
+        <label class="field"><span data-en="Voice language" data-hi="आवाज़ की भाषा">Voice language</span>
+          <select id="voice-language"><option value="hi-IN" data-en="Hindi" data-hi="हिन्दी">Hindi</option><option value="en-IN" data-en="English" data-hi="अंग्रेज़ी">English</option></select>
         </label>
-        <button id="voice-button" class="button button-outline" type="button">Speak report / बोलकर बताएँ</button>
+        <button id="voice-button" class="button button-outline" type="button" data-en="Speak report" data-hi="बोलकर बताएँ">Speak report</button>
       </div>
-      <button id="suggest-button" class="button button-outline" type="button">Suggest category and severity / श्रेणी और गंभीरता सुझाएँ</button>
-      <p id="suggestion-message" class="muted" role="status"></p>
-      <button id="apply-suggestion" class="button button-outline" type="button" hidden>Use suggested category / सुझाई गई श्रेणी चुनें</button>
-      <label class="field full">Category / श्रेणी
-        <select name="category" required>
-          <option value="pothole">Pothole / सड़क का गड्ढा</option><option value="streetlight">Streetlight / स्ट्रीट लाइट</option>
-          <option value="garbage">Garbage / कचरा</option><option value="water">Water / पानी</option>
-          <option value="fallen_tree">Fallen tree / गिरा हुआ पेड़</option><option value="traffic">Traffic / यातायात</option>
-          <option value="other">Other / अन्य</option>
+      <p id="intake-message" class="muted" role="status"></p>
+      <label id="category-field" class="field full" hidden><span data-en="Choose a category" data-hi="श्रेणी चुनें">Choose a category</span>
+        <select name="category" disabled>
+          <option value="" data-en="Select category" data-hi="श्रेणी चुनें">Select category</option><option value="pothole" data-en="Pothole" data-hi="सड़क का गड्ढा">Pothole</option><option value="streetlight" data-en="Streetlight" data-hi="स्ट्रीट लाइट">Streetlight</option>
+          <option value="garbage" data-en="Garbage" data-hi="कचरा">Garbage</option><option value="water" data-en="Water" data-hi="पानी">Water</option>
+          <option value="fallen_tree" data-en="Fallen tree" data-hi="गिरा हुआ पेड़">Fallen tree</option><option value="traffic" data-en="Traffic" data-hi="यातायात">Traffic</option>
+          <option value="other" data-en="Other" data-hi="अन्य">Other</option>
         </select>
       </label>
     </section>
-    <section class="form-section">
-      <span class="step-number">02</span><div><h2>Add a photo</h2><p>A clear image helps the team understand the problem.</p></div>
-      <label class="field full">Photo evidence / समस्या की तस्वीर<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+    <section class="form-section report-step-panel" data-report-step="1" hidden>
+      <span class="step-number">02</span><div><h2 data-en="Add a photo" data-hi="तस्वीर जोड़ें">Add a photo</h2><p data-en="A clear image helps the team understand the problem." data-hi="स्पष्ट तस्वीर से टीम को समस्या समझने में मदद मिलती है।">A clear image helps the team understand the problem.</p></div>
+      <label class="field full"><span data-en="Photo evidence" data-hi="समस्या की तस्वीर">Photo evidence</span><input id="report-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+      <div id="photo-preview-wrap" class="photo-preview-wrap" hidden><img id="photo-preview" alt="Selected report photo" data-en-alt="Selected report photo" data-hi-alt="चुनी गई शिकायत की तस्वीर"><p data-en="Photo preview" data-hi="तस्वीर का पूर्वावलोकन">Photo preview</p></div>
     </section>
-    <section class="form-section">
-      <span class="step-number">03</span><div><h2>Pin the location</h2><p>Use your current location or move the pin to the right spot.</p></div>
-      <button id="location-button" class="button button-outline" type="button">Use my location / मेरी लोकेशन चुनें</button>
+    <section class="form-section report-step-panel" data-report-step="2" hidden>
+      <span class="step-number">03</span><div><h2 data-en="Pin the location" data-hi="स्थान का पिन लगाएँ">Pin the location</h2><p data-en="Use your current location or move the pin to the right spot." data-hi="वर्तमान स्थान चुनें या पिन को सही जगह पर ले जाएँ।">Use your current location or move the pin to the right spot.</p></div>
+      <button id="location-button" class="button button-outline" type="button" data-en="Use my location" data-hi="मेरा स्थान चुनें">Use my location</button>
+      <p id="location-message" class="muted" role="status"></p>
       <div id="map" class="map-frame"></div>
       <input id="latitude" name="latitude" type="hidden"><input id="longitude" name="longitude" type="hidden">
     </section>
-    <div class="form-submit"><p>Your tracking token will appear after submission. Keep it safe to check progress.</p><button id="submit-button" class="button button-primary" type="submit">Submit report / शिकायत भेजें</button></div>
+    <div class="step-navigation">
+      <button id="report-back" class="button button-outline" type="button" data-en="Back" data-hi="वापस">Back</button>
+      <button id="report-continue" class="button button-primary" type="button" data-en="Continue" data-hi="आगे बढ़ें">Continue</button>
+      <div id="form-submit" class="form-submit" hidden>
+        <p data-en="Your tracking token will appear after submission. Keep it safe to check progress." data-hi="जमा करने के बाद ट्रैकिंग टोकन मिलेगा। स्थिति देखने के लिए इसे सुरक्षित रखें।">Your tracking token will appear after submission. Keep it safe to check progress.</p>
+        <button id="submit-button" class="button button-primary" type="submit" data-en="Submit report" data-hi="शिकायत जमा करें">Submit report</button>
+      </div>
+    </div>
   </form>
+  <div id="submission-wait" class="submission-wait" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span id="submission-wait-text" data-en="Checking your report…" data-hi="आपकी शिकायत जाँची जा रही है…">Checking your report…</span></div>
   <p id="message" class="notice" role="status"></p>
+  <section id="declined-card" class="declined-card" role="alert" hidden>
+    <div><p class="eyebrow" data-en="Submission declined" data-hi="शिकायत जमा नहीं हुई">Submission declined</p><h2 data-en="Please choose another photo" data-hi="कृपया दूसरी तस्वीर चुनें">Please choose another photo</h2><p id="declined-reason"></p></div>
+    <button id="choose-another-photo" class="button button-danger" type="button" data-en="Choose another photo" data-hi="दूसरी तस्वीर चुनें">Choose another photo</button>
+  </section>
+  <section id="submission-summary" class="result-card report-summary" aria-live="polite" hidden>
+    <div class="result-heading"><h2 data-en="Report submitted" data-hi="शिकायत जमा हो गई">Report submitted</h2><span id="summary-status" class="status-badge"></span></div>
+    <dl class="report-summary-list">
+      <div><dt data-en="English translation" data-hi="अंग्रेज़ी अनुवाद">English translation</dt><dd id="summary-translation"></dd></div>
+      <div><dt data-en="Category" data-hi="श्रेणी">Category</dt><dd id="summary-category"></dd></div>
+      <div><dt data-en="Severity" data-hi="गंभीरता">Severity</dt><dd id="summary-severity" class="status-badge"></dd></div>
+      <div><dt data-en="Cluster" data-hi="समूह">Cluster</dt><dd id="summary-cluster" class="status-badge"></dd></div>
+      <div><dt data-en="Photo result" data-hi="तस्वीर का परिणाम">Photo result</dt><dd id="summary-photo" class="status-badge"></dd></div>
+      <div class="token-row"><dt data-en="Tracking token" data-hi="ट्रैकिंग टोकन">Tracking token</dt><dd><code id="summary-token"></code><button id="copy-token" class="button button-outline button-small" type="button" data-en="Copy token" data-hi="टोकन कॉपी करें">Copy token</button></dd></div>
+    </dl>
+  </section>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation" data-en-aria-label="Footer navigation" data-hi-aria-label="फ़ुटर नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav></footer>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/static/shared.js"></script><script src="/static/report.js?v=4"></script>
+<script src="/static/shared.js?v=3"></script><script src="/static/report.js?v=9"></script>
 </body>
 </html>

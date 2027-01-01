@@ -1,7 +1,11 @@
 import io
 import hashlib
+import json
 import logging
+import threading
+import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,10 +21,11 @@ from models import Cluster, Confirmation, Repair, Report
 from services.escalation_service import mark_no_response_escalations
 from services.priority_service import calculate_cluster_priority
 import services.proximity_service as proximity_service
+import services.vision_service as vision_service
 
 
 @pytest.fixture
-def db_session():
+def db_session(monkeypatch):
     test_engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -29,6 +34,7 @@ def db_session():
     Base.metadata.create_all(bind=test_engine)
     test_session = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
     session = test_session()
+    monkeypatch.setattr(reports_routes, "SessionLocal", test_session)
 
     def override_get_db():
         yield session
@@ -80,11 +86,11 @@ def stub_report_ai(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         reports_routes,
-        "verify_pothole_image",
-        lambda client, image: {
-            "is_pothole": True,
-            "confidence": "high",
-            "description": "Pothole",
+        "verify_report_photo",
+        lambda client, image, description, category: {
+            "status": "verified",
+            "confidence": 1.0,
+            "reason": "Photo matches the report",
         },
     )
     monkeypatch.setattr(reports_routes, "get_embedding", lambda client, text: [1.0, 0.0])
@@ -94,10 +100,16 @@ def stub_report_ai(monkeypatch, tmp_path):
         lambda client, texts: {"headline": "Pothole", "summary": "Road damage"},
     )
 
-    async def save_photo(photo):
-        return str(tmp_path / "report.jpg"), await photo.read()
+    async def validate_photo(photo):
+        data = await photo.read()
+        return data, Image.open(io.BytesIO(data)).convert("RGB")
 
-    monkeypatch.setattr(reports_routes, "save_photo", save_photo)
+    monkeypatch.setattr(reports_routes, "validate_photo", validate_photo)
+    monkeypatch.setattr(
+        reports_routes,
+        "save_photo",
+        lambda image: str(tmp_path / "report.jpg"),
+    )
 
 
 def test_closed_nearby_problem_creates_high_priority_repeat(
@@ -144,6 +156,41 @@ def test_closed_nearby_problem_creates_high_priority_repeat(
     assert repeat.previous_cluster_id == previous.id
     assert repeat.priority == "High"
     assert repeat.report_count == 1
+
+
+def test_closed_nearby_problem_requires_text_similarity_for_repeat(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    previous = Cluster(
+        category="pothole",
+        latitude=28.6,
+        longitude=77.2,
+        location="28.6,77.2",
+        status="closed",
+        report_count=1,
+        center_embedding=[0.0, 1.0],
+        closed_at=datetime.now(timezone.utc) - timedelta(days=1),
+    )
+    db_session.add(previous)
+    db_session.commit()
+
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "A pothole is back",
+            "latitude": "28.6001",
+            "longitude": "77.2",
+        },
+        files={"photo": ("pothole.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["is_repeat"] is False
+    created = db_session.query(Cluster).filter(
+        Cluster.id == response.json()["cluster_id"]
+    ).one()
+    assert created.previous_cluster_id is None
 
 
 def test_reviewed_report_links_nearby_closed_ticket(
@@ -266,7 +313,7 @@ def test_not_fixed_vote_reopens_and_escalates(client, db_session):
     assert cluster.escalation_reason == "Citizen rejected the reported repair"
 
 
-def test_citizen_category_is_preserved_separately_from_ai_suggestion(
+def test_ai_category_replaces_submitted_category(
     client, db_session, monkeypatch, tmp_path
 ):
     stub_report_ai(monkeypatch, tmp_path)
@@ -285,10 +332,328 @@ def test_citizen_category_is_preserved_separately_from_ai_suggestion(
     report = db_session.query(Report).filter(
         Report.tracking_token == result["tracking_token"]
     ).one()
-    assert report.category == "traffic"
+    assert report.category == "pothole"
     assert report.ai_suggested_category == "pothole"
     assert report.severity == "high"
-    assert result["needs_review"] is True
+    assert result["needs_review"] is False
+    assert result["category"] == "pothole"
+    assert result["english_translation"] == "There is a fallen tree blocking traffic"
+    assert result["photo_status"] == "verified"
+
+
+def test_category_fallback_is_requested_only_when_ai_cannot_decide(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+
+    def fail_classification(client, text):
+        raise RuntimeError("classification unavailable")
+
+    monkeypatch.setattr(reports_routes, "classify_report", fail_classification)
+    photo = ("issue.jpg", image_bytes(), "image/jpeg")
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "Water is leaking from a pipe",
+            "latitude": "28.6",
+            "longitude": "77.2",
+        },
+        files={"photo": photo},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "category_required"
+    assert db_session.query(Report).count() == 0
+
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "Water is leaking from a pipe",
+            "latitude": "28.6",
+            "longitude": "77.2",
+            "category": "water",
+        },
+        files={"photo": photo},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["category"] == "water"
+    assert response.json()["needs_review"] is True
+    assert response.json()["severity"] is None
+
+
+def test_unrelated_photo_declines_without_saving_report(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        reports_routes,
+        "verify_report_photo",
+        lambda client, image, description, category: {
+            "status": "unrelated",
+            "confidence": 0.95,
+            "reason": "The photo shows a pet instead of a water leak.",
+        },
+    )
+
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "Water is leaking from a pipe",
+            "latitude": "28.6",
+            "longitude": "77.2",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == {
+        "code": "photo_unrelated",
+        "message": "The photo shows a pet instead of a water leak.",
+    }
+    assert db_session.query(Report).count() == 0
+    assert db_session.query(Cluster).count() == 0
+
+
+def test_photo_verification_failure_accepts_non_pothole_for_review(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        reports_routes,
+        "classify_report",
+        lambda client, text: {
+            "category": "water",
+            "severity": "medium",
+            "confidence": 0.9,
+        },
+    )
+
+    def fail_photo_check(client, image, description, category):
+        assert category == "water"
+        raise RuntimeError("vision unavailable")
+
+    monkeypatch.setattr(reports_routes, "verify_report_photo", fail_photo_check)
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "Water is leaking from a pipe",
+            "latitude": "28.6",
+            "longitude": "77.2",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["category"] == "water"
+    assert response.json()["photo_status"] == "needs_review"
+    assert response.json()["needs_review"] is True
+    report = db_session.query(Report).one()
+    assert report.category == "water"
+    assert report.needs_review is True
+
+
+def test_submission_runs_classification_and_translation_in_parallel_and_logs_steps(
+    client, db_session, monkeypatch, tmp_path, caplog
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    barrier = threading.Barrier(2)
+
+    def classify_together(client, text):
+        barrier.wait(timeout=2)
+        return {
+            "category": "pothole",
+            "severity": "high",
+            "confidence": 1.0,
+        }
+
+    def translate_together(client, text):
+        barrier.wait(timeout=2)
+        return {
+            "normalized_text": text,
+            "detected_language": "English",
+            "confidence": 1.0,
+        }
+
+    monkeypatch.setattr(reports_routes, "classify_report", classify_together)
+    monkeypatch.setattr(reports_routes, "translate_report", translate_together)
+    caplog.set_level(logging.INFO, logger=reports_routes.LOGGER.name)
+
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "There is a pothole in the road",
+            "latitude": "28.6",
+            "longitude": "77.2",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    timing_steps = {
+        record.getMessage().split("step=")[1].split()[0]
+        for record in caplog.records
+        if "report_submit_timing" in record.getMessage()
+    }
+    assert {
+        "classification",
+        "translation",
+        "photo_verification",
+        "embedding",
+        "cluster_matching",
+        "cluster_summary",
+        "database_commit",
+        "total",
+    } <= timing_steps
+    timing_values = [
+        float(record.getMessage().split("duration_ms=")[1])
+        for record in caplog.records
+        if "report_submit_timing" in record.getMessage()
+    ]
+    assert timing_values and all(value >= 0 for value in timing_values)
+
+
+def test_sensitive_location_enrichment_runs_after_report_cluster_creation(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        reports_routes,
+        "nearby_sensitive_feature",
+        lambda latitude, longitude: (True, "school"),
+    )
+
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "There is a pothole in the road",
+            "latitude": "28.6",
+            "longitude": "77.2",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    cluster = db_session.query(Cluster).filter(
+        Cluster.id == response.json()["cluster_id"]
+    ).one()
+    assert cluster.near_sensitive_location is True
+    assert cluster.nearby_feature == "school"
+
+
+def test_classification_timeout_uses_existing_category_fallback(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    monkeypatch.setattr(reports_routes, "AI_REQUEST_TIMEOUT_SECONDS", 0.2)
+
+    def slow_classification(client, text):
+        time.sleep(0.3)
+        return {
+            "category": "pothole",
+            "severity": "high",
+            "confidence": 1.0,
+        }
+
+    monkeypatch.setattr(reports_routes, "classify_report", slow_classification)
+    response = client.post(
+        "/reports/submit",
+        data={
+            "description": "There is a pothole in the road",
+            "latitude": "28.6",
+            "longitude": "77.2",
+            "category": "pothole",
+        },
+        files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["needs_review"] is True
+
+
+def test_report_photo_verification_requires_clear_confidence():
+    class FakeModels:
+        def __init__(self):
+            self.result = None
+            self.call = None
+
+        def generate_content(self, **kwargs):
+            self.call = kwargs
+            return SimpleNamespace(text=json.dumps(self.result))
+
+    class FakeClient:
+        def __init__(self):
+            self.models = FakeModels()
+
+    fake_client = FakeClient()
+    cases = [
+        ({"verdict": "match", "confidence": 0.9, "reason": "Matches"}, "verified"),
+        ({"verdict": "unrelated", "confidence": 0.95, "reason": "Different"}, "unrelated"),
+        ({"verdict": "unrelated", "confidence": 0.6, "reason": "Unclear"}, "needs_review"),
+        ({"verdict": "uncertain", "confidence": 0.95, "reason": "Too dark"}, "needs_review"),
+    ]
+
+    for result, expected_status in cases:
+        fake_client.models.result = result
+        outcome = vision_service.verify_report_photo(
+            fake_client,
+            Image.new("RGB", (4, 4), "gray"),
+            "A pipe is leaking water",
+            "water",
+        )
+        assert outcome["status"] == expected_status
+        assert fake_client.models.call["model"] == vision_service.VISION_MODEL
+        assert "water" in fake_client.models.call["contents"][0]
+        assert "pipe is leaking" in fake_client.models.call["contents"][0]
+
+
+def test_report_clusters_require_same_category_similarity_and_100m(
+    client, db_session, monkeypatch, tmp_path
+):
+    stub_report_ai(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        reports_routes,
+        "classify_report",
+        lambda client, text: {
+            "category": "water" if "water" in text else "pothole",
+            "severity": "medium",
+            "confidence": 0.9,
+        },
+    )
+    monkeypatch.setattr(
+        reports_routes,
+        "get_embedding",
+        lambda client, text: [0.0, 1.0] if "different issue" in text else [1.0, 0.0],
+    )
+
+    def submit(text, latitude):
+        return client.post(
+            "/reports/submit",
+            data={
+                "description": text,
+                "latitude": str(latitude),
+                "longitude": "77.2",
+            },
+            files={"photo": ("issue.jpg", image_bytes(), "image/jpeg")},
+        )
+
+    first = submit("pothole by the market", 28.6)
+    nearby = submit("pothole by the market", 28.6008)
+    far = submit("pothole by the market", 28.6015)
+    dissimilar = submit("different issue", 28.6)
+    other_category = submit("water leak", 28.6)
+
+    assert first.status_code == 200, first.text
+    assert nearby.status_code == 200, nearby.text
+    assert nearby.json()["cluster_status"] == "joined"
+    assert nearby.json()["cluster_size"] == 2
+    assert far.status_code == 200, far.text
+    assert far.json()["cluster_status"] == "new"
+    assert dissimilar.status_code == 200, dissimilar.text
+    assert dissimilar.json()["cluster_status"] == "new"
+    assert other_category.status_code == 200, other_category.text
+    assert other_category.json()["cluster_status"] == "new"
+    assert db_session.query(Cluster).count() == 4
 
 
 def test_priority_explains_report_count_severity_and_repeat():

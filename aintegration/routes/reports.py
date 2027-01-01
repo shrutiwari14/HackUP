@@ -1,18 +1,20 @@
+import asyncio
 import io
 import logging
 import math
 import os
 import re
 import secrets
+import time
 import uuid
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from PIL import Image
 
-from ai import client
+from ai import AI_REQUEST_TIMEOUT_SECONDS, client
 from config import (
     CATEGORIES,
     CATEGORY_DEADLINE_HOURS,
@@ -20,7 +22,7 @@ from config import (
     CLUSTER_SIMILARITY_THRESHOLD,
     MAX_UPLOAD_BYTES,
 )
-from database import get_db
+from database import SessionLocal, get_db
 from models import Cluster, Confirmation, Report
 from config import CONFIRMATIONS_REQUIRED
 from routes.auth import verify_admin
@@ -31,10 +33,11 @@ from services.proximity_service import nearby_sensitive_feature
 from services.repair_verification_service import verify_repair
 from services.summary_service import generate_cluster_summary
 from services.translation_service import translate_report
-from services.vision_service import verify_pothole_image
+from services.vision_service import verify_pothole_image, verify_report_photo
 
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+REPORT_CLUSTER_DISTANCE_METERS = 100
 LOGGER = logging.getLogger(__name__)
 SECRET_ASSIGNMENT_PATTERN = re.compile(
     r"(?i)(\b(?:x-goog-api-key|api[_-]?key|key|token|secret|password)\b\s*[:=]\s*)"
@@ -53,6 +56,65 @@ class TranslateRequest(BaseModel):
 
 class DescriptionRequest(BaseModel):
     description: str
+
+
+def _log_step_duration(step: str, started_at: float) -> None:
+    LOGGER.info(
+        "report_submit_timing step=%s duration_ms=%.1f",
+        step,
+        (time.perf_counter() - started_at) * 1000,
+    )
+
+
+async def _run_timed_ai_step(step: str, function, *args):
+    started_at = time.perf_counter()
+    try:
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(function, *args),
+                timeout=AI_REQUEST_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(
+                f"{step} timed out after {AI_REQUEST_TIMEOUT_SECONDS} seconds"
+            ) from exc
+    finally:
+        _log_step_duration(step, started_at)
+
+
+def _update_sensitive_location(
+    cluster_id: int,
+    latitude: float,
+    longitude: float,
+) -> None:
+    lookup_started_at = time.perf_counter()
+    try:
+        lookup_succeeded, nearby_feature = nearby_sensitive_feature(latitude, longitude)
+    finally:
+        _log_step_duration("sensitive_location_lookup", lookup_started_at)
+
+    if not lookup_succeeded or not nearby_feature:
+        return
+
+    db = SessionLocal()
+    try:
+        cluster = db.query(Cluster).filter(Cluster.id == cluster_id).one_or_none()
+        if cluster is None:
+            return
+        cluster.near_sensitive_location = True
+        cluster.nearby_feature = nearby_feature
+        cluster.priority, cluster.priority_reason = calculate_cluster_priority(
+            cluster.report_count,
+            cluster.severity,
+            cluster.is_repeat,
+            cluster.near_sensitive_location,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        LOGGER.exception("Could not save sensitive-location enrichment for cluster %s", cluster_id)
+    finally:
+        db.close()
 
 
 def _safe_exception_message(exc: Exception) -> str:
@@ -88,7 +150,7 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
     return 2 * radius * math.asin(min(1.0, math.sqrt(value)))
 
 
-async def save_photo(photo: UploadFile) -> tuple[str, bytes]:
+async def validate_photo(photo: UploadFile):
     if photo.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=400, detail="Invalid image format")
 
@@ -110,277 +172,437 @@ async def save_photo(photo: UploadFile) -> tuple[str, bytes]:
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid image file") from exc
 
+    return data, source.convert("RGB")
+
+
+def save_photo(source: Image.Image) -> str:
     upload_dir = Path(__file__).resolve().parent.parent / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4().hex}.jpg"
     destination = upload_dir / filename
+    source.save(destination, format="JPEG", quality=90)
+    return str(destination.resolve())
 
-    clean_image = source.convert("RGB")
-    clean_image.save(destination, format="JPEG", quality=90)
-    return str(destination.resolve()), data
+
+def attach_report_to_cluster(
+    db,
+    report: Report,
+    english_text: str,
+    latitude: float,
+    longitude: float,
+    category: str,
+    ai_result: dict,
+    embedding: list[float] | None,
+    embedding_error: Exception | None = None,
+) -> tuple[str, int, bool, Cluster, list[str]]:
+    if embedding_error is not None:
+        report.needs_review = True
+        ai_result["clustering"] = {
+            "status": "needs_review",
+            "reason": "Text similarity could not be calculated",
+            "error": str(embedding_error),
+        }
+
+    previous_cluster = None
+    nearest_repeat_distance = None
+    if embedding is not None:
+        for candidate in db.query(Cluster).filter(
+            Cluster.category == category,
+            Cluster.status == "closed",
+            Cluster.latitude.isnot(None),
+            Cluster.longitude.isnot(None),
+            Cluster.center_embedding.isnot(None),
+        ).all():
+            distance = haversine_meters(
+                latitude,
+                longitude,
+                candidate.latitude,
+                candidate.longitude,
+            )
+            similarity = cosine_similarity(embedding, candidate.center_embedding)
+            if (
+                distance <= REPORT_CLUSTER_DISTANCE_METERS
+                and similarity >= CLUSTER_SIMILARITY_THRESHOLD
+                and (
+                    nearest_repeat_distance is None
+                    or distance < nearest_repeat_distance
+                )
+            ):
+                previous_cluster = candidate
+                nearest_repeat_distance = distance
+
+    matching_cluster = None
+    best_similarity = None
+    if embedding is not None:
+        for candidate in db.query(Cluster).filter(
+            Cluster.category == category,
+            Cluster.status != "closed",
+            Cluster.latitude.isnot(None),
+            Cluster.longitude.isnot(None),
+            Cluster.center_embedding.isnot(None),
+        ).all():
+            distance = haversine_meters(
+                latitude,
+                longitude,
+                candidate.latitude,
+                candidate.longitude,
+            )
+            if distance > REPORT_CLUSTER_DISTANCE_METERS:
+                continue
+            similarity = cosine_similarity(embedding, candidate.center_embedding)
+            if similarity >= CLUSTER_SIMILARITY_THRESHOLD and (
+                best_similarity is None or similarity > best_similarity
+            ):
+                matching_cluster = candidate
+                best_similarity = similarity
+
+    if matching_cluster is None:
+        matching_cluster = Cluster(
+            category=category,
+            location=f"{latitude:.6f},{longitude:.6f}",
+            latitude=latitude,
+            longitude=longitude,
+            status="open",
+            report_count=1,
+            center_embedding=embedding,
+            is_repeat=previous_cluster is not None,
+            previous_cluster_id=previous_cluster.id if previous_cluster else None,
+            severity=report.severity,
+            deadline_at=datetime.now(timezone.utc) + timedelta(
+                hours=CATEGORY_DEADLINE_HOURS.get(
+                    category, CATEGORY_DEADLINE_HOURS["other"]
+                )
+            ),
+        )
+        db.add(matching_cluster)
+        db.flush()
+        cluster_status = "new"
+    else:
+        matching_cluster.report_count += 1
+        if not matching_cluster.severity_overridden:
+            matching_cluster.severity = highest_severity(
+                matching_cluster.severity,
+                report.severity,
+            )
+        cluster_status = "joined"
+        ai_result["clustering"] = {
+            "status": "joined",
+            "similarity": round(best_similarity, 4),
+        }
+
+    report.cluster_id = matching_cluster.id
+
+    if matching_cluster.deadline_at is None:
+        created_at = matching_cluster.created_at or datetime.now(timezone.utc)
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        matching_cluster.deadline_at = created_at + timedelta(
+            hours=CATEGORY_DEADLINE_HOURS.get(
+                category, CATEGORY_DEADLINE_HOURS["other"]
+            )
+        )
+    matching_cluster.priority, matching_cluster.priority_reason = calculate_cluster_priority(
+        matching_cluster.report_count,
+        matching_cluster.severity,
+        matching_cluster.is_repeat,
+        matching_cluster.near_sensitive_location,
+    )
+
+    db.flush()
+    report_texts = [
+        row.english_text or row.original_text
+        for row in db.query(Report).filter(
+            Report.cluster_id == matching_cluster.id
+        ).all()
+    ]
+
+    if cluster_status == "new":
+        ai_result["clustering"] = {
+            "status": "new",
+            "previous_cluster_id": (
+                previous_cluster.id if previous_cluster else None
+            ),
+        }
+
+    return (
+        cluster_status,
+        matching_cluster.report_count,
+        matching_cluster.is_repeat,
+        matching_cluster,
+        report_texts,
+    )
 
 
 @router.post("/submit")
 async def submit_report(
+    background_tasks: BackgroundTasks,
     description: str = Form(...),
     photo: UploadFile = File(...),
     latitude: float = Form(...),
     longitude: float = Form(...),
-    category: str = Form(...),
+    category: str = Form(""),
     db=Depends(get_db),
 ):
-    if not description.strip():
-        raise HTTPException(status_code=400, detail="Description is required")
-    if not category.strip():
-        raise HTTPException(status_code=400, detail="Category is required")
-    category = category.strip().lower()
-    if category not in CATEGORIES:
-        raise HTTPException(status_code=400, detail="Unsupported civic category")
-    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
-        raise HTTPException(status_code=400, detail="Invalid coordinates")
+    started_at = time.perf_counter()
+    try:
+        return await _submit_report(
+            description,
+            photo,
+            latitude,
+            longitude,
+            category,
+            background_tasks,
+            db,
+        )
+    finally:
+        _log_step_duration("total", started_at)
 
-    photo_path, photo_bytes = await save_photo(photo)
-    tracking_token = secrets.token_urlsafe(32)
 
-    report = Report(
-        original_text=description.strip(),
-        english_text=description.strip(),
-        photo_path=photo_path,
-        latitude=latitude,
-        longitude=longitude,
-        category=category,
-        ai_result=None,
-        needs_review=False,
-        tracking_token=tracking_token,
-    )
-    db.add(report)
-    db.commit()
-    db.refresh(report)
+async def _capture_ai_step(step: str, function, *args):
+    try:
+        return await _run_timed_ai_step(step, function, *args)
+    except Exception as exc:
+        return exc
+
+
+async def _submit_report(
+    description: str,
+    photo: UploadFile,
+    latitude: float,
+    longitude: float,
+    category: str,
+    background_tasks: BackgroundTasks,
+    db,
+):
+    validation_started_at = time.perf_counter()
+    try:
+        if not description.strip():
+            raise HTTPException(status_code=400, detail="Description is required")
+        if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+            raise HTTPException(status_code=400, detail="Invalid coordinates")
+
+        category_choice = category.strip().lower()
+        if category_choice and category_choice not in CATEGORIES:
+            raise HTTPException(status_code=400, detail="Unsupported civic category")
+    finally:
+        _log_step_duration("request_validation", validation_started_at)
+
+    step_started_at = time.perf_counter()
+    try:
+        photo_bytes, pil_image = await validate_photo(photo)
+    finally:
+        _log_step_duration("photo_validation", step_started_at)
 
     ai_result: dict = {}
-    english_text = description.strip()
-
-    try:
-        intake_result = classify_report(client, description.strip())
-        report.ai_suggested_category = intake_result["category"]
-        report.severity = intake_result["severity"]
-        ai_result["intake"] = intake_result
-        if intake_result["confidence"] < 0.5:
-            report.needs_review = True
-    except Exception as exc:
+    intake_result, translation_result = await asyncio.gather(
+        _capture_ai_step("classification", classify_report, client, description.strip()),
+        _capture_ai_step("translation", translate_report, client, description.strip()),
+    )
+    if isinstance(intake_result, Exception):
+        exc = intake_result
+        LOGGER.error(
+            "Report category classification failed (%s): %s",
+            type(exc).__name__,
+            _safe_exception_message(exc),
+        )
         ai_result["intake"] = {
-            "status": "failure",
-            "reason": "Category and severity suggestion failed",
-            "error": str(exc),
+            "status": "needs_review",
+            "reason": "AI could not determine the category and severity",
         }
-        report.needs_review = True
+        intake_result = None
+
+    translation = None
+    if isinstance(translation_result, Exception):
+        exc = translation_result
+        LOGGER.error(
+            "Report translation failed (%s): %s",
+            type(exc).__name__,
+            _safe_exception_message(exc),
+        )
+        ai_result["translation"] = {
+            "status": "needs_review",
+            "reason": "Translation was unavailable; original text retained",
+        }
+    else:
+        translation = translation_result
+
+    category_confident = (
+        intake_result is not None and intake_result["confidence"] >= 0.5
+    )
+    if category_confident:
+        final_category = intake_result["category"]
+        severity = intake_result["severity"]
+    elif category_choice:
+        final_category = category_choice
+        severity = intake_result["severity"] if intake_result else None
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "category_required",
+                "message": "AI could not determine the category. Choose one to continue.",
+            },
+        )
+    if intake_result is not None:
+        ai_result["intake"] = {
+            **intake_result,
+            "status": "classified" if category_confident else "needs_review",
+        }
+
+    english_text = description.strip()
+    translation_confident = False
+    if translation is not None:
+        translated_text = translation.get("normalized_text")
+        if isinstance(translated_text, str) and translated_text.strip():
+            english_text = translated_text.strip()
+        translation_confident = float(translation.get("confidence", 0)) >= 0.5
+        ai_result["translation"] = translation
+
+    needs_review = (
+        not category_confident
+        or not translation_confident
+    )
+    photo_result, embedding_result = await asyncio.gather(
+        _capture_ai_step(
+            "photo_verification",
+            verify_report_photo,
+            client,
+            pil_image,
+            description.strip(),
+            final_category,
+        ),
+        _capture_ai_step("embedding", get_embedding, client, english_text),
+    )
+    embedding_error = embedding_result if isinstance(embedding_result, Exception) else None
+    embedding = None if embedding_error else embedding_result
+    if embedding_error:
+        LOGGER.error(
+            "Report embedding failed (%s): %s",
+            type(embedding_error).__name__,
+            _safe_exception_message(embedding_error),
+        )
+    if isinstance(photo_result, Exception):
+        exc = photo_result
+        LOGGER.error(
+            "Report photo verification failed (%s): %s",
+            type(exc).__name__,
+            _safe_exception_message(exc),
+        )
+        photo_verification = {
+            "status": "needs_review",
+            "reason": "Photo verification was unavailable; sent for manual review.",
+        }
+    else:
+        photo_verification = photo_result
+    ai_result["photo"] = photo_verification
+
+    if photo_verification["status"] == "unrelated":
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "photo_unrelated",
+                "message": photo_verification["reason"],
+            },
+        )
+    if photo_verification["status"] != "verified":
+        needs_review = True
+
+    step_started_at = time.perf_counter()
+    try:
+        photo_path = save_photo(pil_image)
+        tracking_token = secrets.token_urlsafe(32)
+        report = Report(
+            original_text=description.strip(),
+            english_text=english_text,
+            photo_path=photo_path,
+            latitude=latitude,
+            longitude=longitude,
+            category=final_category,
+            ai_suggested_category=(
+                intake_result["category"] if intake_result else None
+            ),
+            severity=severity,
+            ai_result=ai_result,
+            needs_review=needs_review,
+            tracking_token=tracking_token,
+        )
+        db.add(report)
+        db.flush()
+    finally:
+        _log_step_duration("report_persistence", step_started_at)
+
+    step_started_at = time.perf_counter()
+    try:
+        (
+            cluster_status,
+            cluster_size,
+            is_repeat,
+            cluster,
+            report_texts,
+        ) = attach_report_to_cluster(
+            db,
+            report,
+            english_text,
+            latitude,
+            longitude,
+            final_category,
+            ai_result,
+            embedding,
+            embedding_error,
+        )
+    finally:
+        _log_step_duration("cluster_matching", step_started_at)
 
     try:
-        translation = translate_report(client, description.strip())
-        english_text = translation.get("normalized_text") or description.strip()
-        ai_result["translation"] = translation
-        try:
-            translation_confidence = float(translation.get("confidence", 0))
-        except (TypeError, ValueError):
-            translation_confidence = 0.0
-        if translation_confidence < 0.5:
-            report.needs_review = True
+        summary = await _run_timed_ai_step(
+            "cluster_summary",
+            generate_cluster_summary,
+            client,
+            report_texts,
+        )
+        cluster.headline = summary.get("headline")
+        cluster.summary = summary.get("summary")
     except Exception as exc:
-        ai_result["translation"] = {
+        LOGGER.error(
+            "Cluster summary failed (%s): %s",
+            type(exc).__name__,
+            _safe_exception_message(exc),
+        )
+        ai_result["summary"] = {
             "status": "failure",
-            "reason": "Translation service failed",
+            "reason": "Cluster summary failed",
             "error": str(exc),
         }
-        report.needs_review = True
-
-    report.english_text = english_text
-
-    if category.lower() == "pothole":
-        try:
-            pil_image = Image.open(io.BytesIO(photo_bytes))
-            verification = verify_pothole_image(client, pil_image)
-            ai_result["photo"] = verification
-            passes = (
-                verification.get("is_pothole") is True
-                and verification.get("confidence") in {"high", "medium"}
-            )
-            if not passes:
-                report.needs_review = True
-        except Exception as exc:
-            ai_result["photo"] = {
-                "status": "failure",
-                "reason": "Photo verification failed",
-                "error": str(exc),
-            }
-            report.needs_review = True
-    else:
-        ai_result["photo"] = {
-            "status": "needs_review",
-            "reason": "Automatic photo verification is only enabled for potholes",
-        }
-        report.needs_review = True
-
-    db.commit()
-    db.refresh(report)
-
-    cluster_size = 0
-    cluster_id = None
-    is_repeat = False
-
-    if not report.needs_review:
-        embedding = None
-        try:
-            embedding = get_embedding(client, english_text)
-        except Exception as exc:
-            ai_result["clustering"] = {
-                "status": "failure",
-                "reason": "Text embedding failed",
-                "error": str(exc),
-            }
-            report.needs_review = True
-
-        if embedding is not None:
-            matching_cluster = None
-            previous_cluster = None
-            nearest_distance = None
-            closed_clusters = db.query(Cluster).filter(
-                Cluster.category.ilike(category),
-                Cluster.status == "closed",
-                Cluster.latitude.isnot(None),
-                Cluster.longitude.isnot(None),
-            ).all()
-            for candidate in closed_clusters:
-                distance = haversine_meters(
-                    latitude,
-                    longitude,
-                    candidate.latitude,
-                    candidate.longitude,
-                )
-                if distance <= CLUSTER_DISTANCE_METERS and (
-                    nearest_distance is None or distance < nearest_distance
-                ):
-                    previous_cluster = candidate
-                    nearest_distance = distance
-
-            if previous_cluster is None:
-                for candidate in db.query(Cluster).filter(
-                    Cluster.category.ilike(category),
-                    Cluster.status != "closed",
-                    Cluster.latitude.isnot(None),
-                    Cluster.longitude.isnot(None),
-                    Cluster.center_embedding.isnot(None),
-                ).all():
-                    distance = haversine_meters(
-                        latitude,
-                        longitude,
-                        candidate.latitude,
-                        candidate.longitude,
-                    )
-                    similarity = cosine_similarity(embedding, candidate.center_embedding)
-                    if (
-                        distance <= CLUSTER_DISTANCE_METERS
-                        and similarity >= CLUSTER_SIMILARITY_THRESHOLD
-                    ):
-                        matching_cluster = candidate
-                        ai_result["clustering"] = {
-                            "status": "grouped",
-                            "distance_meters": round(distance, 2),
-                            "similarity": round(similarity, 4),
-                        }
-                        break
-
-            if matching_cluster is None:
-
-                matching_cluster = Cluster(
-                    category=category,
-                    location=f"{latitude:.6f},{longitude:.6f}",
-                    latitude=latitude,
-                    longitude=longitude,
-                    status="open",
-                    report_count=1,
-                    center_embedding=embedding,
-                    is_repeat=previous_cluster is not None,
-                    previous_cluster_id=previous_cluster.id if previous_cluster else None,
-                    severity=report.severity,
-                    deadline_at=datetime.now(timezone.utc) + timedelta(
-                        hours=CATEGORY_DEADLINE_HOURS.get(
-                            category, CATEGORY_DEADLINE_HOURS["other"]
-                        )
-                    ),
-                )
-                db.add(matching_cluster)
-                db.commit()
-                db.refresh(matching_cluster)
-                ai_result["clustering"] = {
-                    "status": "repeat" if previous_cluster else "new_cluster",
-                    "previous_cluster_id": previous_cluster.id if previous_cluster else None,
-                    "previous_closed_at": (
-                        previous_cluster.closed_at.isoformat()
-                        if previous_cluster and previous_cluster.closed_at
-                        else None
-                    ),
-                }
-            else:
-                matching_cluster.report_count += 1
-                if not matching_cluster.severity_overridden:
-                    matching_cluster.severity = highest_severity(
-                        matching_cluster.severity,
-                        report.severity,
-                    )
-
-            lookup_succeeded, nearby_feature = nearby_sensitive_feature(
-                latitude,
-                longitude,
-            )
-            if lookup_succeeded and nearby_feature:
-                matching_cluster.near_sensitive_location = True
-                matching_cluster.nearby_feature = nearby_feature
-            if matching_cluster.deadline_at is None:
-                created_at = matching_cluster.created_at or datetime.now(timezone.utc)
-                if created_at.tzinfo is None:
-                    created_at = created_at.replace(tzinfo=timezone.utc)
-                matching_cluster.deadline_at = created_at + timedelta(
-                    hours=CATEGORY_DEADLINE_HOURS.get(
-                        category, CATEGORY_DEADLINE_HOURS["other"]
-                    )
-                )
-            matching_cluster.priority, matching_cluster.priority_reason = calculate_cluster_priority(
-                matching_cluster.report_count,
-                matching_cluster.severity,
-                matching_cluster.is_repeat,
-                matching_cluster.near_sensitive_location,
-            )
-            report.cluster_id = matching_cluster.id
-            cluster_id = matching_cluster.id
-            cluster_size = matching_cluster.report_count
-            is_repeat = matching_cluster.is_repeat
-
-            try:
-                report_texts = [
-                    row.english_text or row.original_text
-                    for row in matching_cluster.reports
-                ]
-                summary = generate_cluster_summary(client, report_texts)
-                matching_cluster.headline = summary.get("headline")
-                matching_cluster.summary = summary.get("summary")
-            except Exception as exc:
-                ai_result["summary"] = {
-                    "status": "failure",
-                    "reason": "Cluster summary failed",
-                    "error": str(exc),
-                }
 
     report.ai_result = ai_result
-    db.commit()
+    step_started_at = time.perf_counter()
+    try:
+        db.commit()
+    finally:
+        _log_step_duration("database_commit", step_started_at)
+    background_tasks.add_task(
+        _update_sensitive_location,
+        cluster.id,
+        latitude,
+        longitude,
+    )
 
     return {
         "tracking_token": tracking_token,
-        "cluster_id": cluster_id,
+        "cluster_id": report.cluster_id,
         "cluster_size": cluster_size,
         "needs_review": report.needs_review,
         "is_repeat": is_repeat,
         "suggested_category": report.ai_suggested_category,
         "severity": report.severity,
+        "english_translation": english_text,
+        "translation_status": (
+            "translated" if translation_confident else "needs_review"
+        ),
+        "category": final_category,
+        "cluster_status": cluster_status,
+        "photo_status": photo_verification["status"],
+        "photo_reason": photo_verification["reason"],
     }
 
 

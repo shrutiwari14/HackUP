@@ -3,31 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102a43">
-  <title>Track a complaint | NagarSetu</title>
+  <meta name="theme-color" content="#0F2A4D">
+  <title data-en="Track a complaint | NagarSetu" data-hi="शिकायत ट्रैक करें | नगरसेतु">Track a complaint | NagarSetu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F2A4D'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial' font-size='42' font-weight='700' fill='%23F97316'%3EN%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="/" aria-label="NagarSetu home"><span class="brand-mark">N</span><span>NagarSetu<small>Civic service portal</small></span></a>
-  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu / मेनू</button>
-  <nav id="site-nav" class="site-nav" aria-label="Main navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav>
+  <a class="brand" href="/" aria-label="NagarSetu home" data-en-aria-label="NagarSetu home" data-hi-aria-label="नगरसेतु मुखपृष्ठ"><span class="brand-mark">N</span><span>NagarSetu<small data-en="Civic service portal" data-hi="नागरिक सेवा पोर्टल">Civic service portal</small></span></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav" data-en="Menu" data-hi="मेनू">Menu</button>
+  <nav id="site-nav" class="site-nav" aria-label="Main navigation" data-en-aria-label="Main navigation" data-hi-aria-label="मुख्य नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav>
+  <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch language" data-en-aria-label="Switch language" data-hi-aria-label="भाषा बदलें">हिन्दी</button>
 </header>
 <main class="page-shell narrow">
-  <div class="page-heading"><p class="eyebrow">Stay in the loop</p><h1>Track your complaint</h1><p>Enter the private tracking token shown when you submitted your report.</p></div>
+  <div class="page-heading"><p class="eyebrow" data-en="Stay in the loop" data-hi="अपनी शिकायत की जानकारी रखें">Stay in the loop</p><h1 data-en="Track your complaint" data-hi="अपनी शिकायत ट्रैक करें">Track your complaint</h1><p data-en="Enter the private tracking token shown when you submitted your report." data-hi="शिकायत जमा करते समय मिला निजी ट्रैकिंग टोकन दर्ज करें।">Enter the private tracking token shown when you submitted your report.</p></div>
   <form id="track-form" class="form-card compact-card">
-    <label class="field full">Tracking token / ट्रैकिंग टोकन<input id="token" autocomplete="off" placeholder="Paste your tracking token" required></label>
-    <button class="button button-primary" type="submit">Check status / स्थिति देखें</button>
+    <label class="field full"><span data-en="Tracking token" data-hi="ट्रैकिंग टोकन">Tracking token</span><input id="token" autocomplete="off" data-en-placeholder="Paste your tracking token" data-hi-placeholder="अपना ट्रैकिंग टोकन यहाँ डालें" placeholder="Paste your tracking token"></label>
+    <button class="button button-primary" type="submit" data-en="Check status" data-hi="स्थिति देखें">Check status</button>
   </form>
   <p id="message" class="notice" role="status"></p>
   <section id="tracking-result" class="result-card" hidden>
-    <div class="result-heading"><div><p class="eyebrow">Complaint update</p><h2>Your report</h2></div><span id="cluster-badge" class="status-badge"></span></div>
-    <div id="status" class="status-grid"></div>
-    <div id="after-photo-wrap" class="after-photo-wrap" hidden><h3>Repair photo</h3><img id="after-photo" alt="Photo submitted as repair evidence"></div>
-    <div id="confirm-actions" class="vote-actions" hidden><p>Has the issue been fixed at the location? / क्या समस्या ठीक हो गई है?</p><button id="fixed" class="button button-primary">Yes, fixed / हाँ, ठीक है</button><button id="not-fixed" class="button button-outline">Not fixed yet / अभी ठीक नहीं</button></div>
+    <div class="result-heading"><div><p class="eyebrow" data-en="Complaint update" data-hi="शिकायत अपडेट">Complaint update</p><h2 data-en="Your report" data-hi="आपकी शिकायत">Your report</h2></div><span id="cluster-badge" class="status-badge"></span></div>
+    <div class="tracking-meta"><p><span data-en="Report status" data-hi="शिकायत की स्थिति">Report status</span><strong id="report-status-value"></strong></p><p><span data-en="Cluster size" data-hi="समूह में शिकायतें">Cluster size</span><strong id="cluster-size-value"></strong></p></div>
+    <ol id="status" class="status-timeline" aria-live="polite"></ol>
+    <div class="tracking-photos">
+      <section class="tracking-photo-card"><h3 data-en="Before photo" data-hi="पहले की तस्वीर">Before photo</h3><p id="before-photo-unavailable" class="muted" data-en="Before photo is not available from this tracking link." data-hi="इस ट्रैकिंग लिंक से पहले की तस्वीर उपलब्ध नहीं है।">Before photo is not available from this tracking link.</p><img id="before-photo" alt="Before photo of the reported issue" hidden></section>
+      <section id="after-photo-wrap" class="tracking-photo-card" hidden><h3 data-en="After photo" data-hi="बाद की तस्वीर">After photo</h3><p id="after-photo-empty" class="muted" data-en="No repair photo has been submitted yet." data-hi="अभी मरम्मत की तस्वीर जमा नहीं हुई है।">No repair photo has been submitted yet.</p><img id="after-photo" alt="Photo submitted as repair evidence" hidden></section>
+    </div>
+    <div id="confirm-actions" class="vote-actions" hidden><p data-en="Has the issue been fixed at the location?" data-hi="क्या समस्या उस स्थान पर ठीक हो गई है?">Has the issue been fixed at the location?</p><button id="fixed" class="button button-primary vote-button" type="button" data-en="Fixed" data-hi="ठीक हो गया">Fixed</button><button id="not-fixed" class="button button-outline vote-button" type="button" data-en="Not fixed" data-hi="ठीक नहीं हुआ">Not fixed</button></div>
   </section>
 </main>
-<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation"><a href="/">Home / मुखपृष्ठ</a><a href="/report">Report / शिकायत</a><a href="/track">Track / स्थिति</a><a href="/government">Government login / सरकारी लॉगिन</a></nav></footer>
-<script src="/static/shared.js"></script><script src="/static/track.js"></script>
+<footer class="site-footer"><strong>NagarSetu</strong><nav aria-label="Footer navigation" data-en-aria-label="Footer navigation" data-hi-aria-label="फ़ुटर नेविगेशन"><a href="/" data-en="Home" data-hi="मुखपृष्ठ">Home</a><a href="/report" data-en="Report" data-hi="शिकायत">Report</a><a href="/track" data-en="Track" data-hi="स्थिति">Track</a><a href="/government" data-en="Government login" data-hi="सरकारी लॉगिन">Government login</a></nav></footer>
+<script src="/static/shared.js?v=3"></script><script src="/static/track.js?v=3"></script>
 </body>
 </html>
